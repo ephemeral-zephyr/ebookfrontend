@@ -16,7 +16,11 @@ export interface EpubLocation {
   };
   end: {
     cfi: string;
-    // ... 同上
+    displayed: { page: number; total: number };
+    href: string; // 补上这个
+    index: number; // 补上这个
+    location: number;
+    percentage: number;
   };
   atStart: boolean;
   atEnd: boolean;
