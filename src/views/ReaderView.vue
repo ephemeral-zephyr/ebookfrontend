@@ -89,28 +89,7 @@ onBeforeUnmount(() => {
   flex: 1;
   overflow: hidden;
 }
+  
 
-.toc {
-  max-height: 240px;
-  overflow-y: auto;
-  border-bottom: 1px solid #eee;
-}
-
-.toc-item {
-  padding: 6px 12px;
-  cursor: pointer;
-  font-size: 14px;
-  color: #444;
-}
-
-.toc-item:hover {
-  background: #f5f5f5;
-}
-
-.toc-item.active {
-  background: #e6f0ff;
-  color: #1677ff;
-  font-weight: 600;
-}
 
 </style>

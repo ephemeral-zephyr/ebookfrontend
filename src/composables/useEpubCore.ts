@@ -22,19 +22,40 @@ export function useEpubCore(bookUrl: string) {
       flow: 'paginated'
     })
 
+    // 监听页面跳转
+    rendition.value.on('relocated', (location: any) => {
+      if (location.start?.href) {
+        const cleanHref = location.start.href.split('#')[0];
+        // 只有当值真正改变时才触发响应式更新，减少递归组件的重绘压力
+        if (activeHref.value !== cleanHref) {
+          activeHref.value = cleanHref;
+        }
+      }
+    });
+
     await rendition.value.display()
+
   }
 
   const bindRelocated = (cb: (loc: EpubLocation) => void) => {
     rendition.value?.on('relocated', cb)
   }
 
+  const syncCurrentHref = () => {
+    const loc = rendition.value?.currentLocation();
+    if (loc?.start?.href) {
+      const h = loc.start.href.split('#')[0];
+      activeHref.value = h;
+    }
+  }
+  
   return {
     book,
     rendition,
     toc,
     activeHref,
     initBook,
-    bindRelocated
+    bindRelocated,
+    syncCurrentHref
   }
 }

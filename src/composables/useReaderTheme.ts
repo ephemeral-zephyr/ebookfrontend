@@ -17,7 +17,7 @@ export function useReaderTheme(getRendition: () => Rendition | null) {
 
     if (!r) return
 
-    console.log('[apply] 执行样式变更', { theme: theme.value, lineHeight: lineHeight.value })
+    
 
     // 1. 必须先注册，才能 select
     // 注意：这里的 register 可以在初始化时做一次，也可以每次 apply 时重写
