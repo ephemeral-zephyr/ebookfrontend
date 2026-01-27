@@ -35,6 +35,7 @@ const onClick = (e: MouseEvent) => {
   else if (x > w * 0.7) reader.next()
 }
 
+
 onMounted(() => {
   reader.init('viewer')
   window.addEventListener('keydown', onKeydown)
