@@ -80,7 +80,7 @@ export function useReader(options: {
     // 1. 加载书籍
     book.value = ePub(options.bookUrl)
     await book.value.ready
-
+    await book.value.locations.generate(160)
     toc.value = book.value.navigation.toc as TocItem[]
 
 
@@ -127,8 +127,6 @@ export function useReader(options: {
     } else {
       await rendition.value.display()
     }
-
-    await book.value.locations.generate(160)
 
     // 4. 监听位置变化
     rendition.value.on('relocated', (location: EpubLocation) => {
