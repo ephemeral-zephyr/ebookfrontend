@@ -5,14 +5,12 @@ const props = defineProps<{
   fontFamily: 'default' | 'serif' | 'sans'
   lineHeight: number
   theme: 'light' | 'sepia' | 'dark'
-  fontSize: number
 }>()
 
 const emit = defineEmits<{
   (e: 'update:fontFamily', v: 'default' | 'serif' | 'sans'): void
   (e: 'update:lineHeight', v: number): void
   (e: 'update:theme', v: 'light' | 'sepia' | 'dark'): void
-  (e: 'update:fontSize', v: number): void
 }>()
 </script>
 
@@ -41,19 +39,6 @@ const emit = defineEmits<{
         @click="emit('update:lineHeight', h)"
       >
         {{ h }}
-      </button>
-    </div>
-
-    <!-- 字号 -->
-    <div class="group">
-      <div class="label">字号</div>
-      <button
-        v-for="s in [14, 16, 18, 20, 22]"
-        :key="s"
-        :class="{ active: fontSize === s }"
-        @click="emit('update:fontSize', s)"
-      >
-        {{ s }}
       </button>
     </div>
 

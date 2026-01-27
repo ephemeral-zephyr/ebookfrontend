@@ -13,7 +13,6 @@ const {
   fontFamily,
   lineHeight,
   theme,
-  fontSize
 } = reader
 
 
@@ -72,11 +71,9 @@ onBeforeUnmount(() => {
     :fontFamily="reader.fontFamily.value"
     :line-height="lineHeight"
     :theme="theme"
-    :fontSize="fontSize"
     @update:fontFamily="fontFamily = $event"
     @update:lineHeight="lineHeight = $event"
     @update:theme="theme = $event"
-    @update:fontSize="fontSize = $event"
   />
 </template>
 

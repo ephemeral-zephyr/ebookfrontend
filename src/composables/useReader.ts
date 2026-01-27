@@ -24,7 +24,6 @@ export function useReader(options: {
       progress.handleRelocated(core.book.value as unknown as Book , loc)
     })
 
-    theme.loadSettings()
     theme.apply()
   }
 
@@ -40,7 +39,6 @@ export function useReader(options: {
 
     fontFamily: theme.fontFamily,
     lineHeight: theme.lineHeight,
-    theme: theme.theme,
-    fontSize: theme.fontSize
+    theme: theme.theme
   }
 }
