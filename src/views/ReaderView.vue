@@ -2,13 +2,20 @@
 import { onMounted, onBeforeUnmount, computed } from 'vue'
 import { useReader } from '@/composables/useReader'
 import TocItem from '@/components/TocItem.vue'
+import ReadingSettings from '@/components/ReadingSettings.vue'
 
 const reader = useReader({
   bookId: 1,
   bookUrl: '/books/demo.epub'
 })
 
-const { toc, activeHref, goTo } = reader
+const {
+  fontFamily,
+  lineHeight,
+  theme,
+  applyReadingStyle
+} = reader
+
 
 const tocList = computed(() => reader.toc.value)
 
@@ -36,6 +43,13 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
 })
+
+const onFontFamilyChange = (f: 'default' | 'serif' | 'sans') => {
+  console.log('PARENT receive font:', f)
+  reader.fontFamily.value = f
+  reader.applyReadingStyle()
+}
+
 </script>
 
 <template>
@@ -58,6 +72,24 @@ onBeforeUnmount(() => {
       <span>{{ progressPercent }}%</span>
     </div>
   </div>
+<!-- 
+  <ReadingSettings
+    :font-family="fontFamily"
+    :line-height="lineHeight"
+    :theme="theme"
+    @update:fontFamily="fontFamily = $event"
+    @update:lineHeight="lineHeight = $event"
+    @update:theme="theme = $event"
+  />
+-->
+  <ReadingSettings
+    :fontFamily="reader.fontFamily.value"
+    :line-height="lineHeight"
+    :theme="theme"
+    @update:fontFamily="onFontFamilyChange"
+    @update:lineHeight="lineHeight = $event"
+    @update:theme="theme = $event"
+  />
 </template>
 
 <style scoped>

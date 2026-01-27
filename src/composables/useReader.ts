@@ -28,6 +28,10 @@ export function useReader(options: {
   const progress = ref<number>(0)
   const toc = ref<TocItem[]>([])
   const activeHref = ref<string>('')  
+  const fontFamily = ref<'default' | 'serif' | 'sans'>('default')
+  const lineHeight = ref<number>(1.6)
+  const theme = ref<'light' | 'sepia' | 'dark'>('light')
+
 
   // ===== 从后端加载进度 =====
   const loadProgress = async (): Promise<string | null> => {
@@ -52,11 +56,30 @@ export function useReader(options: {
     })
   }
 
+  //统一应用阅读样式
+    const applyReadingStyle = () => {
+      if (!rendition.value) return
+
+      rendition.value.themes.font(
+        fontFamily.value === 'serif'
+          ? 'serif'
+          : fontFamily.value === 'sans'
+          ? 'sans-serif'
+          : ''
+      )
+
+      rendition.value.themes.override(
+        'line-height',
+        String(lineHeight.value)
+      )
+
+      rendition.value.themes.select(theme.value)
+    }
+
   const init = async (el: string) => {
     // 1. 加载书籍
     book.value = ePub(options.bookUrl)
     await book.value.ready
-    await book.value.locations.generate(160)
 
     toc.value = book.value.navigation.toc as TocItem[]
 
@@ -70,6 +93,33 @@ export function useReader(options: {
       allowScriptedContent: true
     })
 
+    //2.1注册主题
+    const themes = rendition.value.themes
+
+    themes.register('light', {
+      body: {
+        background: '#ffffff',
+        color: '#222'
+      }
+    })
+
+    themes.register('sepia', {
+      body: {
+        background: '#f4ecd8',
+        color: '#5b4636'
+      }
+    })
+
+    themes.register('dark', {
+      body: {
+        background: '#1e1e1e',
+        color: '#dcdcdc'
+      }
+    })
+
+    themes.select(theme.value)
+
+
     // 3. 恢复进度（如果有）
     const lastCfi = await loadProgress()
     if (lastCfi) {
@@ -77,6 +127,8 @@ export function useReader(options: {
     } else {
       await rendition.value.display()
     }
+
+    await book.value.locations.generate(160)
 
     // 4. 监听位置变化
     rendition.value.on('relocated', (location: EpubLocation) => {
@@ -93,6 +145,9 @@ export function useReader(options: {
       }
 
     })
+
+    
+    applyReadingStyle()
   }
 
   const next = () => rendition.value?.next()
@@ -110,6 +165,10 @@ export function useReader(options: {
     goTo,
     progress,
     toc,
-    activeHref
+    activeHref,
+    fontFamily,
+    lineHeight,
+    theme,
+    applyReadingStyle
   }
 }
