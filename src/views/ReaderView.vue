@@ -38,7 +38,6 @@ onBeforeUnmount(() => {
 })
 </script>
 
-
 <template>
   <div class="toc" v-if="tocList.length">
     <TocItem
