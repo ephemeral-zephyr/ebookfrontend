@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick,computed } from 'vue'
-import type { TocItem } from '@/composables/useReader'
+import type { TocItem } from '@/composables/types'
 
 const props = defineProps<{
   item: TocItem

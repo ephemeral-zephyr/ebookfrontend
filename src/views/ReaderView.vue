@@ -13,7 +13,7 @@ const {
   fontFamily,
   lineHeight,
   theme,
-  applyReadingStyle
+  fontSize
 } = reader
 
 
@@ -45,12 +45,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
 })
 
-const onFontFamilyChange = (f: 'default' | 'serif' | 'sans') => {
-  console.log('PARENT receive font:', f)
-  reader.fontFamily.value = f
-  reader.applyReadingStyle()
-}
-
 </script>
 
 <template>
@@ -73,23 +67,16 @@ const onFontFamilyChange = (f: 'default' | 'serif' | 'sans') => {
       <span>{{ progressPercent }}%</span>
     </div>
   </div>
-<!-- 
-  <ReadingSettings
-    :font-family="fontFamily"
-    :line-height="lineHeight"
-    :theme="theme"
-    @update:fontFamily="fontFamily = $event"
-    @update:lineHeight="lineHeight = $event"
-    @update:theme="theme = $event"
-  />
--->
+
   <ReadingSettings
     :fontFamily="reader.fontFamily.value"
     :line-height="lineHeight"
     :theme="theme"
-    @update:fontFamily="onFontFamilyChange"
+    :fontSize="fontSize"
+    @update:fontFamily="fontFamily = $event"
     @update:lineHeight="lineHeight = $event"
     @update:theme="theme = $event"
+    @update:fontSize="fontSize = $event"
   />
 </template>
 
