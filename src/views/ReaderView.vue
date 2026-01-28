@@ -48,6 +48,7 @@ onBeforeUnmount(() => {
       :progress="reader.progress.value"
       @prev="reader.prev"
       @next="reader.next"
+      @resize="reader.resize"
     />
     
   </div>
@@ -56,7 +57,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .reader-layout {
   display: flex;
-  width: 100vw;
+  width: 100%;
   height: 100vh;
   overflow: hidden;
   background-color: #f7f7f7;

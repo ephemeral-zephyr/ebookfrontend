@@ -51,6 +51,7 @@ export function useReader(options: {
     init,
     next: () => core.rendition.value?.next(),
     prev: () => core.rendition.value?.prev(),
+    resize: core.resize,
     goTo: (href: string) => {
       core.activeHref.value = href; // 1. 先同步 UI 状态
       return core.rendition.value?.display(href); // 2. 执行跳转
@@ -63,5 +64,6 @@ export function useReader(options: {
     fontFamily: theme.fontFamily,
     lineHeight: theme.lineHeight,
     theme: theme.theme
+    
   }
 }

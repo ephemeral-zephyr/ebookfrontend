@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 
 const props = defineProps<{
   title: string
@@ -7,14 +7,60 @@ const props = defineProps<{
   progress: number
 }>()
 
-const emit = defineEmits(['prev', 'next'])
+const emit = defineEmits(['prev', 'next', 'resize'])
 
 const progressPercent = computed(() => (props.progress * 100).toFixed(2) + '%')
+const viewerContainer = ref<HTMLElement | null>(null)
+let resizeObserver: ResizeObserver | null = null
+
+// 记录上一次的尺寸，用于对比
+let lastWidth = 0
+let lastHeight = 0
+
+// 防抖函数
+const debounce = (fn: Function, delay: number) => {
+  let timer: any = null
+  return (...args: any[]) => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => fn(...args), delay)
+  }
+}
+
+onMounted(() => {
+  if (viewerContainer.value) {
+    // 初始化记录一次尺寸
+    lastWidth = viewerContainer.value.clientWidth
+    lastHeight = viewerContainer.value.clientHeight
+
+    resizeObserver = new ResizeObserver(debounce((entries: ResizeObserverEntry[]) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect
+        
+        // 【核心修复】：增加阈值判断
+        // 只有当宽度或高度变化超过 5px 时，才认为需要重绘
+        // 这能完美过滤掉因为滚动条出现/消失导致的微小尺寸变化
+        if (Math.abs(width - lastWidth) > 5 || Math.abs(height - lastHeight) > 5) {
+          // 更新记录
+          lastWidth = width
+          lastHeight = height
+          
+          // 触发 resize
+          emit('resize')
+        }
+      }
+    }, 200)) // 200ms 防抖
+    
+    resizeObserver.observe(viewerContainer.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (resizeObserver) resizeObserver.disconnect()
+})
 </script>
 
 <template>
   <div class="main-content">
-    
     <div class="main-header">
       <div class="book-tab">
         <span>{{ title }}</span>
@@ -23,11 +69,9 @@ const progressPercent = computed(() => (props.progress * 100).toFixed(2) + '%')
       <div class="breadcrumbs">{{ activeHref }}</div>
     </div>
 
-    <div class="reader-wrapper">
+    <div class="reader-wrapper" ref="viewerContainer">
       <div class="nav-trigger left" @click="emit('prev')"></div>
-      
       <div id="viewer"></div>
-      
       <div class="nav-trigger right" @click="emit('next')"></div>
     </div>
 
@@ -39,34 +83,39 @@ const progressPercent = computed(() => (props.progress * 100).toFixed(2) + '%')
 </template>
 
 <style scoped>
+/* 此处样式非常关键，解决文字被切断问题 */
+* {
+  box-sizing: border-box;
+}
+
 .main-content {
   flex: 1;
   display: flex;
   flex-direction: column;
   background: #fff;
   position: relative;
+  min-width: 0;
 }
+
 .reader-wrapper {
   flex: 1;
   position: relative;
-  overflow: hidden;
+  /* 【核心修复】：强制隐藏溢出，绝对禁止滚动条出现 */
+  /* 这能防止右侧文字被滚动条挤压或遮挡 */
+  overflow: hidden; 
+  /* 左右内边距保持，给文字留白 */
   padding: 20px 40px; 
 }
+
 #viewer {
   width: 100%;
   height: 100%;
 }
-.nav-trigger {
-  position: absolute;
-  top: 0; bottom: 0;
-  width: 80px;
-  z-index: 5;
-  cursor: pointer;
-}
+
+/* 翻页热区样式保持不变 */
+.nav-trigger { position: absolute; top: 0; bottom: 0; width: 80px; z-index: 5; cursor: pointer; }
 .nav-trigger.left { left: 0; }
 .nav-trigger.right { right: 0; }
-
-/* Header & Footer 样式保持之前的即可 */
 .main-header { height: 64px; border-bottom: 1px solid #eee; display: flex; flex-direction: column; }
 .book-tab { height: 32px; padding: 0 16px; display: inline-flex; align-items: center; border-right: 1px solid #eee; font-size: 12px; }
 .breadcrumbs { flex: 1; display: flex; align-items: center; padding-left: 16px; color: #999; font-size: 12px; }
