@@ -18,8 +18,10 @@ export function useEpubCore(bookUrl: string) {
     rendition.value = book.value.renderTo(el, {
       width: '100%',
       height: '100%',
-      spread: 'none',
-      flow: 'paginated'
+      spread: 'auto', // always强制双页显示 (宽屏下会显示两页，窄屏自动单页)
+      // 或者用 'auto'，它会根据屏幕宽度自动决定是否分栏
+      flow: 'paginated',
+      manager: 'default'
     })
 
     // 监听页面跳转

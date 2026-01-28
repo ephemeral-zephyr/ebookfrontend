@@ -1,95 +1,64 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, computed } from 'vue'
 import { useReader } from '@/composables/useReader'
-import TocItem from '@/components/TocItem.vue'
-import ReadingSettings from '@/components/ReadingSettings.vue'
 
+// 引入拆分后的子组件
+import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
+import SidebarToc from '@/components/Reader/SidebarToc.vue'
+import EpubViewer from '@/components/Reader/EpubViewer.vue'
+
+// 1. 在父组件初始化核心逻辑
 const reader = useReader({
   bookId: 1,
   bookUrl: '/books/demo.epub'
 })
 
-const {
-  fontFamily,
-  lineHeight,
-  theme,
-} = reader
-
-
-const tocList = computed(() => reader.toc.value)
-
-const progressPercent = computed(() => {
-  return (reader.progress.value * 100).toFixed(2)
-})
-
+// 2. 键盘事件监听（全局控制）
 const onKeydown = (e: KeyboardEvent) => {
   if (e.key === 'ArrowRight') reader.next()
   if (e.key === 'ArrowLeft') reader.prev()
 }
 
-const onClick = (e: MouseEvent) => {
-  const x = e.clientX
-  const w = window.innerWidth
-  if (x < w * 0.3) reader.prev()
-  else if (x > w * 0.7) reader.next()
-}
-
-
 onMounted(() => {
-  reader.init('viewer')
+  // 注意：初始化 ID 'viewer' 必须在 EpubViewer 组件渲染后存在
+  // 因为子组件先挂载，父组件后挂载，所以这里是安全的
+  reader.init('viewer') 
   window.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
 })
-
 </script>
 
 <template>
-  <div class="toc" v-if="tocList.length">
-    <TocItem
-      v-for="item in tocList"
-      :key="item.href"
-      :item="item"
+  <div class="reader-layout">
+    
+    <SidebarIcons />
+
+    <SidebarToc 
+      :toc="reader.toc.value"
       :activeHref="reader.activeHref.value"
       @select="reader.goTo"
     />
+
+    <EpubViewer 
+      :title="'弱传播.epub'" 
+      :activeHref="reader.activeHref.value"
+      :progress="reader.progress.value"
+      @prev="reader.prev"
+      @next="reader.next"
+    />
+    
   </div>
-
-  <div class="reader" @click="onClick">
-    <div id="viewer"></div>
-
-    <div class="toolbar">
-      <button @click.stop="reader.prev">上一页</button>
-      <button @click.stop="reader.next">下一页</button>
-      <span>{{ progressPercent }}%</span>
-    </div>
-  </div>
-
-  <ReadingSettings
-    :fontFamily="reader.fontFamily.value"
-    :line-height="lineHeight"
-    :theme="theme"
-    @update:fontFamily="fontFamily = $event"
-    @update:lineHeight="lineHeight = $event"
-    @update:theme="theme = $event"
-  />
 </template>
 
 <style scoped>
-
-.reader {
-  height: 100vh;
+.reader-layout {
   display: flex;
-  flex-direction: column;
-}
-
-#viewer {
-  flex: 1;
+  width: 100vw;
+  height: 100vh;
   overflow: hidden;
+  background-color: #f7f7f7;
 }
-  
-
-
 </style>
