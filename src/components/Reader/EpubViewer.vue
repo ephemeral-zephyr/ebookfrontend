@@ -13,6 +13,17 @@ const progressPercent = computed(() => (props.progress * 100).toFixed(2) + '%')
 const viewerContainer = ref<HTMLElement | null>(null)
 let resizeObserver: ResizeObserver | null = null
 
+const onWheel = (e: WheelEvent) => {
+
+  // 2. 判断滚动方向
+  // deltaY > 0 是向下滚动 (下一页)，< 0 是向上滚动 (上一页)
+  if (e.deltaY > 0) {
+    emit('next')
+  } else if (e.deltaY < 0) {
+    emit('prev')
+  }
+
+}
 // 记录上一次的尺寸，用于对比
 let lastWidth = 0
 let lastHeight = 0
@@ -69,10 +80,9 @@ onBeforeUnmount(() => {
       <div class="breadcrumbs">{{ activeHref }}</div>
     </div>
 
-    <div class="reader-wrapper" ref="viewerContainer">
-      <div class="nav-trigger left" @click="emit('prev')"></div>
+    <div 
+      class="reader-wrapper" ref="viewerContainer">
       <div id="viewer"></div>
-      <div class="nav-trigger right" @click="emit('next')"></div>
     </div>
 
     <div class="main-footer">
@@ -89,6 +99,7 @@ onBeforeUnmount(() => {
 }
 
 .main-content {
+  height: 100%;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -97,14 +108,24 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
+.main-header {
+  flex: 0 0 64px;     /* 固定顶部高度 */
+  /* ...其他样式 */
+
+}
+
+.main-footer {
+  flex: 0 0 28px;     /* 固定底部高度 */
+  /* ...其他样式 */
+}
 .reader-wrapper {
   flex: 1;
   position: relative;
   /* 【核心修复】：强制隐藏溢出，绝对禁止滚动条出现 */
   /* 这能防止右侧文字被滚动条挤压或遮挡 */
-  overflow: hidden; 
+  overflow: hidden !important; 
   /* 左右内边距保持，给文字留白 */
-  padding: 20px 40px; 
+  padding: 10px 20px; 
 }
 
 #viewer {
@@ -112,10 +133,6 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
-/* 翻页热区样式保持不变 */
-.nav-trigger { position: absolute; top: 0; bottom: 0; width: 80px; z-index: 5; cursor: pointer; }
-.nav-trigger.left { left: 0; }
-.nav-trigger.right { right: 0; }
 .main-header { height: 64px; border-bottom: 1px solid #eee; display: flex; flex-direction: column; }
 .book-tab { height: 32px; padding: 0 16px; display: inline-flex; align-items: center; border-right: 1px solid #eee; font-size: 12px; }
 .breadcrumbs { flex: 1; display: flex; align-items: center; padding-left: 16px; color: #999; font-size: 12px; }

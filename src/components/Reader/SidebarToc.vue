@@ -30,23 +30,24 @@ const emit = defineEmits<{
 
 <style scoped>
 .sidebar-toc {
-  width: 260px;
+  height: 100%;       /* 跟随父组件高度 */
+  display: flex;      /* 内部也用 Flex 纵向排列 */
+  flex-direction: column;
   background: #fff;
   border-right: 1px solid #eee;
-  display: flex;
-  flex-direction: column;
 }
+
 .panel-header {
-  height: 48px;
+  flex: 0 0 48px;     /* 固定高度 48px */
   display: flex;
   align-items: center;
   padding-left: 16px;
-  font-weight: 600;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid #eee;
 }
+
 .toc-scroll-area {
-  flex: 1;
-  overflow-y: auto;
+  flex: 1;            /* 占满剩余高度 */
+  overflow-y: auto;   /* 核心：只有这里会出现垂直滚动条 */
   padding: 8px 0;
 }
 .empty-toc {

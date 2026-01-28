@@ -32,6 +32,20 @@ export function useEpubCore(bookUrl: string) {
     }
   }
 
+  // 2. 定义滚轮处理逻辑 (使用防抖)
+  // 注意：这里直接调用 rendition.next/prev
+  const handleWheel = (e: WheelEvent) => {
+
+    // deltaY > 0 代表向下滚动 (下一页)
+    if (e.deltaY > 0) {
+      rendition.value.next()
+    } 
+    // deltaY < 0 代表向上滚动 (上一页)
+    else if (e.deltaY < 0) {
+      rendition.value.prev()
+    }
+  }
+
   const initBook = async (el: string) => {
     book.value = ePub(bookUrl)
     await book.value.ready
@@ -49,6 +63,22 @@ export function useEpubCore(bookUrl: string) {
       allowScriptedContent: true
     })
 
+    // --- 【新增】核心代码：深入 Iframe 绑定事件 ---
+    // 'content' hook 会在每一章节渲染完成后触发
+    rendition.value.hooks.content.register((contents: any) => {
+      const doc = contents.document
+      const body = contents.document.body
+
+      // 在 iframe 内部监听滚轮
+      doc.addEventListener('wheel', (e: WheelEvent) => {
+        // 1. 阻止默认滚动行为 (防止页面本身上下抖动)
+        e.preventDefault()
+        
+        // 2. 调用我们的翻页逻辑
+        handleWheel(e)
+      }, { passive: false }) // passive: false 是为了能使用 preventDefault
+    })
+
     // 监听页面跳转
     rendition.value.on('relocated', (location: any) => {
       if (location.start?.href) {
@@ -59,6 +89,17 @@ export function useEpubCore(bookUrl: string) {
         }
       }
     });
+
+    rendition.value.on('keydown', (e: KeyboardEvent) => {
+       // 将 iframe 里的按键事件，手动派发给主窗口
+       // 这样 ReaderView 里的 window.addEventListener 就能听到了
+       const event = new KeyboardEvent('keydown', {
+         key: e.key,
+         code: e.code,
+         bubbles: true
+       })
+       window.dispatchEvent(event)
+    })
 
     await rendition.value.display()
 
