@@ -8,6 +8,7 @@ export function useEpubCore(bookUrl: string) {
   const rendition = ref<any>(null)
   const toc = ref<TocItem[]>([])
   const activeHref = ref('')
+  const locationsReady = ref(false)
 
   // 调整大小的函数
   const resize = () => {
@@ -49,7 +50,7 @@ export function useEpubCore(bookUrl: string) {
   const initBook = async (el: string) => {
     book.value = ePub(bookUrl)
     await book.value.ready
-    await book.value.locations.generate(160)
+    //await book.value.locations.generate(160)
 
     toc.value = book.value.navigation.toc as TocItem[]
 
@@ -62,6 +63,8 @@ export function useEpubCore(bookUrl: string) {
       manager: 'default',
       allowScriptedContent: true
     })
+
+
 
     // --- 【新增】核心代码：深入 Iframe 绑定事件 ---
     // 'content' hook 会在每一章节渲染完成后触发
@@ -101,7 +104,16 @@ export function useEpubCore(bookUrl: string) {
        window.dispatchEvent(event)
     })
 
+    // 【修改点 2】先显示内容，让用户能看
     await rendition.value.display()
+
+    // 【修改点 3】显示出来后，再在后台计算页码
+    // 这样不会阻塞首屏加载
+    book.value.locations.generate(160).then(() => {
+        console.log('页码计算完成')
+        // 进度条百分比可以使用了
+        locationsReady.value = true
+    })
 
   }
 
@@ -122,6 +134,7 @@ export function useEpubCore(bookUrl: string) {
     rendition,
     toc,
     activeHref,
+    locationsReady,
     initBook,
     bindRelocated,
     syncCurrentHref,

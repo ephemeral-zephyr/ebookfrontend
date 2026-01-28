@@ -61,6 +61,7 @@ onBeforeUnmount(() => {
       :title="'弱传播.epub'" 
       :activeHref="reader.activeHref.value"
       :progress="reader.progress.value"
+      :locationsReady="reader.locationsReady.value"
       @prev="reader.prev"
       @next="reader.next"
       @resize="reader.resize"

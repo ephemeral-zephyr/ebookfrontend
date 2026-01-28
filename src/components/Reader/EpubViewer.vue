@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { debounce } from 'lodash-es'
 
+
+
+// 1. 定义 Props 接口，增加 locationReady
 const props = defineProps<{
   title: string
   activeHref: string
   progress: number
+  locationsReady: boolean
 }>()
 
 const emit = defineEmits(['prev', 'next', 'resize'])
@@ -28,14 +33,7 @@ const onWheel = (e: WheelEvent) => {
 let lastWidth = 0
 let lastHeight = 0
 
-// 防抖函数
-const debounce = (fn: Function, delay: number) => {
-  let timer: any = null
-  return (...args: any[]) => {
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(() => fn(...args), delay)
-  }
-}
+
 
 onMounted(() => {
   if (viewerContainer.value) {
@@ -87,7 +85,15 @@ onBeforeUnmount(() => {
 
     <div class="main-footer">
       <div class="footer-info">{{ activeHref }}</div>
-      <div class="footer-progress">{{ progressPercent }}</div>
+      
+      <div class="footer-progress">
+        <span v-if="!locationsReady" style="color: #999; font-size: 10px;">
+          加载中...
+        </span>
+        <span v-else>
+          {{ progressPercent }}
+        </span>
+      </div>
     </div>
   </div>
 </template>
@@ -106,18 +112,52 @@ onBeforeUnmount(() => {
   background: #fff;
   position: relative;
   min-width: 0;
+  overflow: hidden;
 }
 
 .main-header {
   flex: 0 0 64px;     /* 固定顶部高度 */
-  /* ...其他样式 */
-
+  height: 64px; 
+  border-bottom: 1px solid #eee; 
+  display: flex; 
+  flex-direction: column;
 }
 
-.main-footer {
-  flex: 0 0 28px;     /* 固定底部高度 */
-  /* ...其他样式 */
+.main-footer { 
+  flex: 0 0 28px; /* 固定高度 */
+  height: 28px; 
+  border-top: 1px solid #eee; 
+  display: flex; 
+  justify-content: space-between; /* 左右分布 */
+  align-items: center; 
+  padding: 0 16px; 
+  font-size: 11px; 
+  color: #999; 
+  background: #fafafa;
 }
+
+.footer-pagination {
+  font-family: Consolas, Monaco, monospace; /* 数字用等宽字体更好看 */
+  font-weight: 500;
+  color: #666;
+}
+
+/* 简单的 loading 动画 */
+.loading-icon {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #999;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-right: 4px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
 .reader-wrapper {
   flex: 1;
   position: relative;
@@ -133,8 +173,7 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
-.main-header { height: 64px; border-bottom: 1px solid #eee; display: flex; flex-direction: column; }
 .book-tab { height: 32px; padding: 0 16px; display: inline-flex; align-items: center; border-right: 1px solid #eee; font-size: 12px; }
 .breadcrumbs { flex: 1; display: flex; align-items: center; padding-left: 16px; color: #999; font-size: 12px; }
-.main-footer { height: 28px; border-top: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; font-size: 11px; color: #999; }
+
 </style>

@@ -8,43 +8,47 @@ export function useReader(options: {
   bookUrl: string
 }) {
   const core = useEpubCore(options.bookUrl)
-  const progress = useReaderProgress(options.bookId)
+  
+  // 1. 初始化进度模块
+  const progressHelper = useReaderProgress(
+    options.bookId, 
+    core.book as any,     // 【修复点1】加 as any 解决类型报错
+    core.locationsReady   // 传入 信号 ref
+  )
+  
   const theme = useReaderTheme(() => core.rendition.value)
 
   const init = async (el: string) => {
+    // 1. 初始化书籍核心
     await core.initBook(el)
 
-    const lastCfi = await progress.loadProgress()
-    if (lastCfi) {
-      await core.rendition.value?.display(lastCfi)
-    }else {
-      // 如果没有存档，默认显示第一页
-      await core.rendition.value?.display()
-    }
-
-    // 先执行 display
+    // 2. 加载上次进度（如果存在）
+    const lastCfi = await progressHelper.loadProgress()
+    
+    // 3. 渲染并跳转
+    // 如果有存档跳存档，没存档跳首页
+    // display() 不需要调用两次，一次就够了
     await core.rendition.value?.display(lastCfi || undefined)
-    // --- 新增：强制同步一次当前的 Href ---
+
+    // 4. 强制同步一次 UI 状态 (解决初始高亮问题)
     core.syncCurrentHref()
 
-    core.bindRelocated(loc => {
+    // 5. 绑定翻页监听
+    // (这里只需要绑定一次，不要重复绑定)
+    core.bindRelocated((loc) => {
       if (!core.book.value) return
-      progress.handleRelocated(core.book.value as unknown as Book , loc)
-      core.activeHref.value = loc.start.href.split('#')[0]
+      
+      // 【修复点2】使用 progressHelper 而不是 progress
+      progressHelper.handleRelocated(core.book.value as any, loc)
+      
+      // 更新高亮路径
+      if (loc.start.href) {
+        core.activeHref.value = loc.start.href.split('#')[0]
+      }
     })
 
-    // 3. 加载上次进度并跳转
-    const savedCfi = await progress.loadProgress()
-    if (savedCfi) {
-      core.rendition.value?.display(savedCfi)
-    }
-
-    // 强制触发一次响应式更新
-    if (core.activeHref.value === '') {
-      core.syncCurrentHref()
-    }
-
-      theme.apply()
+    // 6. 应用主题
+    theme.apply()
   }
 
   return {
@@ -52,18 +56,22 @@ export function useReader(options: {
     next: () => core.rendition.value?.next(),
     prev: () => core.rendition.value?.prev(),
     resize: core.resize,
+    
     goTo: (href: string) => {
-      core.activeHref.value = href; // 1. 先同步 UI 状态
-      return core.rendition.value?.display(href); // 2. 执行跳转
+      core.activeHref.value = href; 
+      return core.rendition.value?.display(href);
     },
 
     toc: core.toc,
     activeHref: core.activeHref,
-    progress: progress.progress,
+    locationsReady: core.locationsReady, 
+    
+    // 【修复点3】导出 progressRef
+    // 注意：这里要导出的是 Ref<number>，而不是整个 helper 对象
+    progress: progressHelper.progress, 
 
     fontFamily: theme.fontFamily,
     lineHeight: theme.lineHeight,
     theme: theme.theme
-    
   }
 }
