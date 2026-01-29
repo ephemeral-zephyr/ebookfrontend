@@ -6,20 +6,20 @@ const props = defineProps<{
   fontSize: number
   fontFamily: string
   lineHeight: number
+  fontWeight: number
+  viewMode: 'single' | 'double'
 }>()
 
 // 2. 定义更新事件
 const emit = defineEmits<{
   (e: 'update:fontSize', val: number): void
   (e: 'update:lineHeight', val: number): void
+  (e: 'update:fontWeight', val: number): void
+  (e: 'update:viewMode', val: 'single' | 'double'): void
 }>()
 
 const activeScope = ref<'book' | 'global'>('book')
 const isPanelOpen = ref(true)
-
-const viewMode = ref('double')
-const fontWeight = ref(400)
-const zoomScale = ref(100)
 
 // --- 字号输入框逻辑 ---
 
@@ -64,23 +64,36 @@ const changeSize = (delta: number) => {
 // 重置字号
 const resetSize = () => emit('update:fontSize', 16)
 
+
+
 // 调整行高
 const changeLineHeight = (delta: number) => {
   const v = parseFloat((props.lineHeight + delta).toFixed(1))
-  if (v >= 1.0 && v <= 3.0) {
+  if (v >= 1.0 && v <= 8.0) {
     emit('update:lineHeight', v)
   }
 }
 const resetLineHeight = () => emit('update:lineHeight', 1.6)
 
+// --- 3. 修改核心：字重逻辑 ---
 const changeWeight = (delta: number) => {
-  const v = fontWeight.value + delta
-  if (v >= 100 && v <= 900) fontWeight.value = v
+  const v = props.fontWeight + delta
+  // 范围限制 100 - 900
+  if (v >= 100 && v <= 900) {
+    emit('update:fontWeight', v)
+  }
 }
 
-const changeZoom = (delta: number) => {
-  const v = zoomScale.value + delta
-  if (v >= 50 && v <= 150) zoomScale.value = v
+// 重置为 400
+const resetWeight = () => emit('update:fontWeight', 400)
+
+// 3. 视图切换逻辑：直接转发事件
+// 为了配合 v-model，我们需要处理一下 select 的 change 事件，或者使用 computed
+// 这里使用最简单的方式：监听 DOM 事件并 emit
+
+const onSelectView = (e: Event) => {
+  const target = e.target as HTMLSelectElement
+  emit('update:viewMode', target.value as 'single' | 'double')
 }
 
 // --- 图标定义 (保持不变) ---
@@ -125,8 +138,12 @@ const ArrowIcon = () => h('svg', {
       <div class="setting-row">
         <label>视图</label>
         <div class="control-box">
-          <select v-model="viewMode" class="styled-select">
-            <option value="single">单页滚动</option>
+          <select 
+            :value="viewMode" 
+            @change="onSelectView"
+            class="styled-select"
+          >
+            <option value="single">单页模式</option>
             <option value="double">双页模式</option>
           </select>
         </div>
@@ -159,13 +176,14 @@ const ArrowIcon = () => h('svg', {
         </div>
       </div>
 
+      
       <div class="setting-row">
         <label>字重</label>
         <div class="control-group">
           <button class="btn-step" @click="changeWeight(-100)">-</button>
           <span class="value-display">{{ fontWeight }}</span>
           <button class="btn-step" @click="changeWeight(100)">+</button>
-          <button class="btn-reset" @click="fontWeight = 400" title="重置">
+          <button class="btn-reset" @click="resetWeight" title="重置">
             <component :is="ResetIcon" />
           </button>
         </div>
@@ -178,18 +196,6 @@ const ArrowIcon = () => h('svg', {
           <span class="value-display">{{ lineHeight }}</span>
           <button class="btn-step" @click="changeLineHeight(0.1)">+</button>
           <button class="btn-reset" @click="resetLineHeight" title="重置">
-            <component :is="ResetIcon" />
-          </button>
-        </div>
-      </div>
-
-      <div class="setting-row">
-        <label>缩放</label>
-        <div class="control-group">
-          <button class="btn-step" @click="changeZoom(-10)">-</button>
-          <span class="value-display">{{ zoomScale }}%</span>
-          <button class="btn-step" @click="changeZoom(10)">+</button>
-          <button class="btn-reset" @click="zoomScale = 100" title="重置">
             <component :is="ResetIcon" />
           </button>
         </div>
@@ -233,7 +239,7 @@ const ArrowIcon = () => h('svg', {
   text-align: center; /* 数字居中 */
   padding: 0 4px;
   /* 隐藏 Chrome/Safari 默认的上下小箭头 */
-  -moz-appearance: textfield; 
+  /*-moz-appearance: textfield; */
 }
 .font-size-input::-webkit-outer-spin-button,
 .font-size-input::-webkit-inner-spin-button {

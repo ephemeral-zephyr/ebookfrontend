@@ -15,6 +15,8 @@ const props = defineProps<{
   fontSize: number
   fontFamily: string
   lineHeight: number
+  fontWeight: number
+  viewMode: 'single' | 'double'
 }>()
 
 // 定义所有向上转发的事件
@@ -23,6 +25,8 @@ const emit = defineEmits<{
   (e: 'update:fontSize', val: number): void
   (e: 'update:lineHeight', val: number): void
   (e: 'update:theme', val: 'light' | 'sepia' | 'dark'): void
+  (e: 'update:fontWeight', val: number): void
+  (e: 'update:viewMode', val: 'single' | 'double'): void
 }>()
 
 const panelTitle = computed(() => {
@@ -60,8 +64,13 @@ const panelTitle = computed(() => {
       :fontSize="fontSize"
       :fontFamily="fontFamily"
       :lineHeight="lineHeight"
+      :fontWeight="fontWeight"
+      :viewMode="viewMode"
+      
       @update:fontSize="emit('update:fontSize', $event)"
       @update:lineHeight="emit('update:lineHeight', $event)"
+      @update:fontWeight="emit('update:fontWeight', $event)"
+      @update:viewMode="emit('update:viewMode', $event)"
     />
     
   </div>

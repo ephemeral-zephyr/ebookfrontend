@@ -1,7 +1,6 @@
 import { Book } from 'epubjs'
 import { useEpubCore } from './useEpubCore'
 import { useReaderProgress } from './useReaderProgress'
-// 1. 引入拆分后的 hooks
 import { useReaderColor } from './useReaderColor'
 import { useReaderFont } from './useReaderFont'
 
@@ -17,8 +16,8 @@ export function useReader(options: {
     core.locationsReady
   )
   
-  // 2. 分别初始化颜色和字体模块
   const color = useReaderColor(() => core.rendition.value)
+  // font 现在包含了 排版 + 视图
   const font = useReaderFont(() => core.rendition.value)
 
   const init = async (el: string) => {
@@ -37,9 +36,8 @@ export function useReader(options: {
       }
     })
 
-    // 3. 分别应用初始设置
     color.apply()
-    font.apply()
+    font.apply() // 这里会自动应用 font 里的 viewMode
   }
 
   return {
@@ -58,10 +56,13 @@ export function useReader(options: {
     locationsReady: core.locationsReady, 
     progress: progressHelper.progress, 
 
-    // 4. 导出重组后的状态 (保持扁平化，方便视图层使用)
+    // 导出状态 (viewMode 现在来源于 font)
     fontFamily: font.fontFamily,
     fontSize: font.fontSize,
     lineHeight: font.lineHeight,
+    fontWeight: font.fontWeight,
+    viewMode: font.viewMode, // 从 font 导出
+    
     theme: color.theme
   }
 }

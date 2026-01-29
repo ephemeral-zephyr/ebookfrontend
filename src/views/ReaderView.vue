@@ -82,6 +82,8 @@ onBeforeUnmount(() => {
       v-model:theme="reader.theme.value"
       v-model:fontSize="reader.fontSize.value"
       v-model:lineHeight="reader.lineHeight.value"
+      v-model:fontWeight="reader.fontWeight.value"
+      v-model:viewMode="reader.viewMode.value"
       
       :fontFamily="reader.fontFamily.value"
       
