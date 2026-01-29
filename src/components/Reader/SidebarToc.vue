@@ -1,25 +1,28 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Ref } from 'vue'
 import TocItem from '@/components/Reader/TocItem.vue'
-// 引入新拆分的两个组件
 import SidebarColor from '@/components/Reader/SidebarColor.vue'
 import SidebarFont from '@/components/Reader/SidebarFont.vue'
 import type { TocItem as TocItemType } from '@/composables/types'
+// 注意：删除了 import type { Ref } from 'vue'
 
 const props = defineProps<{
   toc: TocItemType[]
   activeHref: string
   currentTab: string
-  // 主题相关 Ref
-  theme: Ref<'light' | 'sepia' | 'dark'>
-  fontSize: Ref<number>
-  fontFamily: Ref<string>
-  lineHeight: Ref<number> // 别忘了这个！
+  // 修改：接收普通值，而不是 Ref
+  theme: 'light' | 'sepia' | 'dark'
+  fontSize: number
+  fontFamily: string
+  lineHeight: number
 }>()
 
+// 定义所有向上转发的事件
 const emit = defineEmits<{
   (e: 'select', href: string): void
+  (e: 'update:fontSize', val: number): void
+  (e: 'update:lineHeight', val: number): void
+  (e: 'update:theme', val: 'light' | 'sepia' | 'dark'): void
 }>()
 
 const panelTitle = computed(() => {
@@ -49,6 +52,7 @@ const panelTitle = computed(() => {
     <SidebarColor 
       v-else-if="currentTab === 'color'" 
       :theme="theme"
+      @update:theme="emit('update:theme', $event)"
     />
 
     <SidebarFont 
@@ -56,6 +60,8 @@ const panelTitle = computed(() => {
       :fontSize="fontSize"
       :fontFamily="fontFamily"
       :lineHeight="lineHeight"
+      @update:fontSize="emit('update:fontSize', $event)"
+      @update:lineHeight="emit('update:lineHeight', $event)"
     />
     
   </div>

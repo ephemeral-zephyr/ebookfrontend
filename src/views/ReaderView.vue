@@ -77,12 +77,14 @@ onBeforeUnmount(() => {
       :currentTab="activeTab" 
       :toc="reader.toc.value"
       :activeHref="reader.activeHref.value"
-
-      :theme="reader.theme"
-      :fontSize="reader.fontSize"
-      :fontFamily="reader.fontFamily"
-      :lineHeight="reader.lineHeight"
-
+      
+      
+      v-model:theme="reader.theme.value"
+      v-model:fontSize="reader.fontSize.value"
+      v-model:lineHeight="reader.lineHeight.value"
+      
+      :fontFamily="reader.fontFamily.value"
+      
       @select="reader.goTo"
     />
 

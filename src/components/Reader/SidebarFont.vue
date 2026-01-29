@@ -1,140 +1,246 @@
 <script setup lang="ts">
-import type { Ref } from 'vue'
+import { ref, h, watch } from 'vue'
 
+// 1. 修改 Props 定义为普通类型 (接收数值)
 const props = defineProps<{
-  fontSize: Ref<number>
-  fontFamily: Ref<string>
-  lineHeight: Ref<number>
+  fontSize: number
+  fontFamily: string
+  lineHeight: number
 }>()
 
-// 调整字号
-const changeSize = (delta: number) => {
-  const v = props.fontSize.value + delta
-  if (v >= 50 && v <= 200) props.fontSize.value = v
+// 2. 定义更新事件
+const emit = defineEmits<{
+  (e: 'update:fontSize', val: number): void
+  (e: 'update:lineHeight', val: number): void
+}>()
+
+const activeScope = ref<'book' | 'global'>('book')
+const isPanelOpen = ref(true)
+
+const viewMode = ref('double')
+const fontWeight = ref(400)
+const zoomScale = ref(100)
+
+// --- 字号输入框逻辑 ---
+
+// 本地字号变量 (用于绑定输入框)
+const localFontSize = ref(props.fontSize)
+
+// 监听父组件传入的 fontSize 变化 (比如点击按钮改变时)，同步到输入框
+watch(() => props.fontSize, (newVal) => {
+  localFontSize.value = newVal
+})
+
+// 处理输入确认 (回车或失去焦点)
+const handleInputConfirm = () => {
+  let val = Number(localFontSize.value)
+  
+  // 校验：非数字或为空时，恢复原值
+  if (Number.isNaN(val)) {
+    localFontSize.value = props.fontSize
+    return
+  }
+
+  // 校验：范围限制 14 - 28
+  if (val < 14) val = 14
+  if (val > 28) val = 28
+  
+  // 更新本地显示并通知父组件
+  localFontSize.value = val
+  if (val !== props.fontSize) {
+    emit('update:fontSize', val)
+  }
 }
 
-// 调整行高
-const setLineHeight = (val: number) => {
-  props.lineHeight.value = val
+// --- 按钮逻辑 (改为触发事件) ---
+
+// 按钮调整字号
+const changeSize = (delta: number) => {
+  const v = props.fontSize + delta
+  if (v >= 14 && v <= 28) {
+    emit('update:fontSize', v)
+  }
 }
+// 重置字号
+const resetSize = () => emit('update:fontSize', 16)
+
+// 调整行高
+const changeLineHeight = (delta: number) => {
+  const v = parseFloat((props.lineHeight + delta).toFixed(1))
+  if (v >= 1.0 && v <= 3.0) {
+    emit('update:lineHeight', v)
+  }
+}
+const resetLineHeight = () => emit('update:lineHeight', 1.6)
+
+const changeWeight = (delta: number) => {
+  const v = fontWeight.value + delta
+  if (v >= 100 && v <= 900) fontWeight.value = v
+}
+
+const changeZoom = (delta: number) => {
+  const v = zoomScale.value + delta
+  if (v >= 50 && v <= 150) zoomScale.value = v
+}
+
+// --- 图标定义 (保持不变) ---
+const ResetIcon = () => h('svg', {
+  xmlns: 'http://www.w3.org/2000/svg',
+  width: 14, height: 14, viewBox: '0 0 24 24',
+  fill: 'none', stroke: 'currentColor',
+  'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+}, [
+  h('path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74-2.74L3 12' }),
+  h('path', { d: 'M3 5v7h7' })
+])
+
+const ArrowIcon = () => h('svg', {
+  xmlns: 'http://www.w3.org/2000/svg',
+  width: 12, height: 12, viewBox: '0 0 24 24',
+  fill: 'none', stroke: 'currentColor',
+  'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+}, [
+  h('polyline', { points: '6 9 12 15 18 9' })
+])
 </script>
 
 <template>
   <div class="sidebar-font">
     
-    <div class="control-group">
-      <div class="label">字号</div>
-      <div class="control-bar">
-        <button class="btn minus" @click="changeSize(-10)">A-</button>
-        <span class="value">{{ fontSize.value }}%</span>
-        <button class="btn plus" @click="changeSize(10)">A+</button>
+    <div class="header-area">
+      <div class="main-title">排版</div>
+      <div class="scope-tabs">
+        <div class="tab-item" :class="{ active: activeScope === 'book' }" @click="activeScope = 'book'">书籍</div>
+        <div class="tab-item" :class="{ active: activeScope === 'global' }" @click="activeScope = 'global'">全局</div>
       </div>
     </div>
 
-    <div class="control-group">
-      <div class="label">字体</div>
-      <div class="font-list">
-        <div 
-          class="font-item" 
-          :class="{ active: fontFamily.value === 'default' }"
-          @click="fontFamily.value = 'default'"
-        >默认</div>
-        <div 
-          class="font-item serif" 
-          :class="{ active: fontFamily.value === 'serif' }"
-          @click="fontFamily.value = 'serif'"
-        >宋体</div>
-        <div 
-          class="font-item sans" 
-          :class="{ active: fontFamily.value === 'sans' }"
-          @click="fontFamily.value = 'sans'"
-        >黑体</div>
-      </div>
+    <div class="panel-toggle" @click="isPanelOpen = !isPanelOpen">
+      <span class="panel-label">排版设置</span>
+      <component :is="ArrowIcon" class="arrow-icon" :class="{ rotated: !isPanelOpen }" />
     </div>
 
-    <div class="control-group">
-      <div class="label">间距</div>
-      <div class="control-bar line-height-bar">
-        <button 
-          class="btn icon-btn" 
-          :class="{ active: lineHeight.value === 1.4 }" 
-          @click="setLineHeight(1.4)" 
-          title="紧凑"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-        </button>
-        <button 
-          class="btn icon-btn" 
-          :class="{ active: lineHeight.value === 1.6 }" 
-          @click="setLineHeight(1.6)"
-          title="适中"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
-        </button>
-        <button 
-          class="btn icon-btn" 
-          :class="{ active: lineHeight.value === 2.0 }" 
-          @click="setLineHeight(2.0)"
-          title="宽松"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16M4 12h16M4 20h16"/></svg>
-        </button>
+    <div class="settings-content" v-show="isPanelOpen">
+      
+      <div class="setting-row">
+        <label>视图</label>
+        <div class="control-box">
+          <select v-model="viewMode" class="styled-select">
+            <option value="single">单页滚动</option>
+            <option value="double">双页模式</option>
+          </select>
+        </div>
       </div>
-    </div>
 
+      <div class="setting-row">
+        <label>字体</label>
+        <div class="control-box">
+          <input type="text" class="styled-input" :value="fontFamily" readonly>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label>字号</label>
+        <div class="control-group font-size-group">
+          <button class="btn-step" @click="changeSize(-1)">-</button>
+          
+          <input 
+            type="number" 
+            class="styled-input font-size-input"
+            v-model="localFontSize" 
+            @blur="handleInputConfirm"
+            @keydown.enter="handleInputConfirm"
+          >
+          
+          <button class="btn-step" @click="changeSize(1)">+</button>
+          <button class="btn-reset" @click="resetSize" title="重置">
+            <component :is="ResetIcon" />
+          </button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label>字重</label>
+        <div class="control-group">
+          <button class="btn-step" @click="changeWeight(-100)">-</button>
+          <span class="value-display">{{ fontWeight }}</span>
+          <button class="btn-step" @click="changeWeight(100)">+</button>
+          <button class="btn-reset" @click="fontWeight = 400" title="重置">
+            <component :is="ResetIcon" />
+          </button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label>行高</label>
+        <div class="control-group">
+          <button class="btn-step" @click="changeLineHeight(-0.1)">-</button>
+          <span class="value-display">{{ lineHeight }}</span>
+          <button class="btn-step" @click="changeLineHeight(0.1)">+</button>
+          <button class="btn-reset" @click="resetLineHeight" title="重置">
+            <component :is="ResetIcon" />
+          </button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label>缩放</label>
+        <div class="control-group">
+          <button class="btn-step" @click="changeZoom(-10)">-</button>
+          <span class="value-display">{{ zoomScale }}%</span>
+          <button class="btn-step" @click="changeZoom(10)">+</button>
+          <button class="btn-reset" @click="zoomScale = 100" title="重置">
+            <component :is="ResetIcon" />
+          </button>
+        </div>
+      </div>
+
+    </div>
   </div>
 </template>
 
 <style scoped>
-.sidebar-font { padding: 20px; }
-.control-group { margin-bottom: 24px; }
-.label { font-size: 14px; color: #999; margin-bottom: 8px; }
+/* 保持原有基础样式 */
+.sidebar-font { height: 100%; background: #fff; display: flex; flex-direction: column; font-size: 13px; color: #333; }
+.header-area { padding: 16px 16px 0 16px; border-bottom: 1px solid #f0f0f0; }
+.main-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+.scope-tabs { display: flex; gap: 20px; }
+.tab-item { padding-bottom: 8px; cursor: pointer; color: #999; font-weight: 500; border-bottom: 2px solid transparent; transition: all 0.2s; }
+.tab-item.active { color: #333; border-bottom-color: #333; }
+.panel-toggle { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #fafafa; cursor: pointer; border-bottom: 1px solid #eee; user-select: none; }
+.panel-label { font-weight: 600; font-size: 13px; color: #555; }
+.arrow-icon { transition: transform 0.2s; color: #999; transform-origin: center; }
+.arrow-icon.rotated { transform: rotate(180deg); }
+.settings-content { padding: 16px; display: flex; flex-direction: column; gap: 20px; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; height: 32px; }
+.setting-row label { color: #666; font-size: 13px; min-width: 60px; }
+.control-box, .control-group { display: flex; align-items: center; justify-content: flex-end; flex: 1; }
+.styled-select { width: 100px; height: 28px; border: 1px solid #ddd; border-radius: 4px; color: #333; padding: 0 4px; outline: none; background: #fff; font-size: 12px; cursor: pointer; }
+.styled-select:focus { border-color: #1677ff; }
+.styled-input { width: 98px; height: 26px; border: 1px solid #ddd; border-radius: 4px; padding: 0 8px; color: #333; font-size: 12px; outline: none; background: #fff; }
+.styled-input:read-only { background: #f9f9f9; color: #666; }
+.control-group { gap: 4px; }
+.btn-step { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: 1px solid #ddd; background: #fff; border-radius: 4px; cursor: pointer; color: #555; transition: all 0.1s; }
+.btn-step:hover { background: #f0f0f0; border-color: #ccc; }
+.btn-step:active { background: #e5e5e5; }
+.value-display { width: 40px; text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 500; color: #333; }
+.btn-reset { width: 24px; height: 24px; border: none; background: transparent; color: #999; cursor: pointer; display: flex; align-items: center; justify-content: center; margin-left: 4px; border-radius: 4px; padding: 0; }
+.btn-reset:hover { background: #f0f0f0; color: #666; }
 
-/* 通用控制条 */
-.control-bar {
-  display: flex;
-  align-items: center;
-  background: #f5f5f5;
-  border-radius: 8px;
-  padding: 4px;
+/* --- 新增：字号输入框样式 --- */
+.font-size-group .styled-input.font-size-input {
+  width: 40px; /* 控制宽度 */
+  text-align: center; /* 数字居中 */
+  padding: 0 4px;
+  /* 隐藏 Chrome/Safari 默认的上下小箭头 */
+  -moz-appearance: textfield; 
 }
-
-.btn {
-  flex: 1;
-  border: none;
-  background: #fff;
-  height: 36px;
-  cursor: pointer;
-  border-radius: 6px;
-  font-size: 14px;
-  color: #333;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.05);
-  transition: all 0.2s;
+.font-size-input::-webkit-outer-spin-button,
+.font-size-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
-.btn:hover { color: #1677ff; }
-.btn:active { background: #e6f4ff; }
-.btn.active { background: #1677ff; color: #fff; }
-
-.value { width: 60px; text-align: center; font-weight: bold; color: #333; }
-
-/* 字体列表 */
-.font-list { display: flex; flex-direction: column; gap: 8px; }
-.font-item {
-  padding: 10px;
-  background: #f9f9f9;
-  border-radius: 8px;
-  text-align: center;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: all 0.2s;
+.font-size-input:focus {
+  border-color: #1677ff;
 }
-.font-item:hover { background: #f0f0f0; }
-.font-item.active { border-color: #1677ff; color: #1677ff; background: #e6f4ff; }
-.serif { font-family: serif; }
-.sans { font-family: sans-serif; }
-
-/* 行高图标微调 */
-.icon-btn { display: flex; align-items: center; justify-content: center; }
-.line-height-bar { gap: 8px; background: transparent; padding: 0; }
-.line-height-bar .btn { flex: 0 0 48px; }
 </style>
