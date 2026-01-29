@@ -1,53 +1,79 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import type { Ref } from 'vue' // 引入 Ref 类型
 import TocItem from '@/components/Reader/TocItem.vue'
+import ThemeSettings from '@/components/Reader/ThemeSettings.vue'
 import type { TocItem as TocItemType } from '@/composables/types'
 
-defineProps<{
+const props = defineProps<{
   toc: TocItemType[]
   activeHref: string
+  currentTab: string
+  // 新增接收的 Props (注意类型是 Ref)
+  theme: Ref<'light' | 'sepia' | 'dark'>
+  fontSize: Ref<number>
+  fontFamily: Ref<string>
 }>()
 
 const emit = defineEmits<{
   (e: 'select', href: string): void
 }>()
+
+const panelTitle = computed(() => {
+  if (props.currentTab === 'theme') return '阅读设置'
+  return '目录'
+})
 </script>
 
 <template>
-  <div class="sidebar-toc">
-    <div class="panel-header">目录</div>
-    <div class="toc-scroll-area" v-if="toc.length">
-      <TocItem
-        v-for="item in toc"
-        :key="item.href"
-        :item="item"
-        :activeHref="activeHref"
-        @select="emit('select', $event)"
-      />
+  <div class="sidebar-container">
+    <div class="panel-header">{{ panelTitle }}</div>
+
+    <div v-if="currentTab === 'toc'" class="toc-scroll-area">
+      <template v-if="toc.length">
+        <TocItem
+          v-for="item in toc"
+          :key="item.href"
+          :item="item"
+          :activeHref="activeHref"
+          @select="emit('select', $event)"
+        />
+      </template>
+      <div v-else class="empty-toc">加载中...</div>
     </div>
-    <div v-else class="empty-toc">加载中...</div>
+
+    <ThemeSettings 
+      v-else-if="currentTab === 'theme'" 
+      :theme="theme"
+      :fontSize="fontSize"
+      :fontFamily="fontFamily"
+    />
+    
   </div>
 </template>
 
 <style scoped>
-.sidebar-toc {
-  height: 100%;       /* 跟随父组件高度 */
-  display: flex;      /* 内部也用 Flex 纵向排列 */
+/* 样式保持不变 */
+.sidebar-container {
+  height: 100%;
+  display: flex;
   flex-direction: column;
   background: #fff;
   border-right: 1px solid #eee;
+  overflow: hidden; 
 }
-
 .panel-header {
-  flex: 0 0 48px;     /* 固定高度 48px */
+  flex: 0 0 48px;
   display: flex;
   align-items: center;
   padding-left: 16px;
   border-bottom: 1px solid #eee;
+  font-weight: 600;
+  color: #333;
 }
-
 .toc-scroll-area {
-  flex: 1;            /* 占满剩余高度 */
-  overflow-y: auto;   /* 核心：只有这里会出现垂直滚动条 */
+  flex: 1;
+  overflow-y: auto;
   padding: 8px 0;
 }
 .empty-toc {

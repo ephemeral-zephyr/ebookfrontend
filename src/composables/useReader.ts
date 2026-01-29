@@ -70,7 +70,9 @@ export function useReader(options: {
     // 注意：这里要导出的是 Ref<number>，而不是整个 helper 对象
     progress: progressHelper.progress, 
 
+    // 导出主题相关的所有响应式变量
     fontFamily: theme.fontFamily,
+    fontSize: theme.fontSize, // 新增
     lineHeight: theme.lineHeight,
     theme: theme.theme
   }
