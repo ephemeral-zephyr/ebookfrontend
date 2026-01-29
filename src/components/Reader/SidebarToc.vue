@@ -27,6 +27,7 @@ const emit = defineEmits<{
   (e: 'update:theme', val: 'light' | 'sepia' | 'dark'): void
   (e: 'update:fontWeight', val: number): void
   (e: 'update:viewMode', val: 'single' | 'double'): void
+  (e: 'update:fontFamily', val: string): void
 }>()
 
 const panelTitle = computed(() => {
@@ -71,6 +72,7 @@ const panelTitle = computed(() => {
       @update:lineHeight="emit('update:lineHeight', $event)"
       @update:fontWeight="emit('update:fontWeight', $event)"
       @update:viewMode="emit('update:viewMode', $event)"
+      @update:fontFamily="emit('update:fontFamily', $event)"
     />
     
   </div>

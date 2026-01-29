@@ -16,6 +16,7 @@ const emit = defineEmits<{
   (e: 'update:lineHeight', val: number): void
   (e: 'update:fontWeight', val: number): void
   (e: 'update:viewMode', val: 'single' | 'double'): void
+  (e: 'update:fontFamily', val: string): void
 }>()
 
 const activeScope = ref<'book' | 'global'>('book')
@@ -96,6 +97,12 @@ const onSelectView = (e: Event) => {
   emit('update:viewMode', target.value as 'single' | 'double')
 }
 
+// 4. 字体选择逻辑：直接转发事件
+const onSelectFont = (e: Event) => {
+  const target = e.target as HTMLSelectElement
+  emit('update:fontFamily', target.value)
+}
+
 // --- 图标定义 (保持不变) ---
 const ResetIcon = () => h('svg', {
   xmlns: 'http://www.w3.org/2000/svg',
@@ -152,7 +159,17 @@ const ArrowIcon = () => h('svg', {
       <div class="setting-row">
         <label>字体</label>
         <div class="control-box">
-          <input type="text" class="styled-input" :value="fontFamily" readonly>
+          <select 
+            :value="fontFamily" 
+            @change="onSelectFont"
+            class="styled-select"
+            style="width: 100px;" 
+          >
+            <option value="default">默认字体</option>
+            <option value="hei">黑体 (无衬线)</option>
+            <option value="song">宋体 (衬线)</option>
+            <option value="kai">楷体</option>
+          </select>
         </div>
       </div>
 
