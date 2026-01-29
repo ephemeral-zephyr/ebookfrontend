@@ -30,7 +30,6 @@ export function useReaderFont(getRendition: () => Rendition | null) {
     r.themes.override('font-weight', String(fontWeight.value))
 
     // 4. 设置行高 (DOM 注入方式，强制覆盖)
-    const lh = lineHeight.value
     const setGlobalStyle = (doc: Document) => {
       if (!doc) return
       const styleId = 'reader-custom-css'
@@ -42,7 +41,7 @@ export function useReaderFont(getRendition: () => Rendition | null) {
       }
       styleEl.innerHTML = `
         p, div, span, li, a, blockquote, body {
-          line-height: ${lh} !important;
+          line-height: ${lineHeight.value} !important;
         }
       `
     }
