@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Ref } from 'vue' // 引入 Ref 类型
+import type { Ref } from 'vue'
 import TocItem from '@/components/Reader/TocItem.vue'
-import ThemeSettings from '@/components/Reader/ThemeSettings.vue'
+// 引入新拆分的两个组件
+import SidebarColor from '@/components/Reader/SidebarColor.vue'
+import SidebarFont from '@/components/Reader/SidebarFont.vue'
 import type { TocItem as TocItemType } from '@/composables/types'
 
 const props = defineProps<{
   toc: TocItemType[]
   activeHref: string
   currentTab: string
-  // 新增接收的 Props (注意类型是 Ref)
+  // 主题相关 Ref
   theme: Ref<'light' | 'sepia' | 'dark'>
   fontSize: Ref<number>
   fontFamily: Ref<string>
+  lineHeight: Ref<number> // 别忘了这个！
 }>()
 
 const emit = defineEmits<{
@@ -20,7 +23,8 @@ const emit = defineEmits<{
 }>()
 
 const panelTitle = computed(() => {
-  if (props.currentTab === 'theme') return '阅读设置'
+  if (props.currentTab === 'color') return '颜色主题'
+  if (props.currentTab === 'font') return '字体排版'
   return '目录'
 })
 </script>
@@ -42,18 +46,22 @@ const panelTitle = computed(() => {
       <div v-else class="empty-toc">加载中...</div>
     </div>
 
-    <ThemeSettings 
-      v-else-if="currentTab === 'theme'" 
+    <SidebarColor 
+      v-else-if="currentTab === 'color'" 
       :theme="theme"
+    />
+
+    <SidebarFont 
+      v-else-if="currentTab === 'font'" 
       :fontSize="fontSize"
       :fontFamily="fontFamily"
+      :lineHeight="lineHeight"
     />
     
   </div>
 </template>
 
 <style scoped>
-/* 样式保持不变 */
 .sidebar-container {
   height: 100%;
   display: flex;
@@ -76,9 +84,5 @@ const panelTitle = computed(() => {
   overflow-y: auto;
   padding: 8px 0;
 }
-.empty-toc {
-  padding: 20px;
-  color: #999;
-  text-align: center;
-}
+.empty-toc { padding: 20px; color: #999; text-align: center; }
 </style>

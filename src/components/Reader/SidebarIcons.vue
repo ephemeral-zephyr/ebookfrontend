@@ -1,12 +1,10 @@
 <script setup lang="ts">
-// 接收父组件传来的当前激活 tab
 defineProps<{
   activeTab: string
 }>()
 
-// 定义事件，通知父组件切换 tab
 const emit = defineEmits<{
-  (e: 'update:activeTab', tabName: string): void
+  (e: 'update:activeTab', tab: string): void
 }>()
 </script>
 
@@ -23,15 +21,22 @@ const emit = defineEmits<{
       📂
     </div>
 
-    <div class="icon-btn" title="书签">🔖</div>
+    <div 
+      class="icon-btn" 
+      :class="{ active: activeTab === 'color' }"
+      title="样式"
+      @click="emit('update:activeTab', 'color')"
+    >
+      🎨
+    </div>
 
     <div 
       class="icon-btn" 
-      :class="{ active: activeTab === 'theme' }"
-      title="设置"
-      @click="emit('update:activeTab', 'theme')"
+      :class="{ active: activeTab === 'font' }"
+      title="排版"
+      @click="emit('update:activeTab', 'font')"
     >
-      主题
+      Aa
     </div>
   </div>
 </template>
@@ -58,12 +63,12 @@ const emit = defineEmits<{
   color: #666;
   border-radius: 4px;
   transition: all 0.2s;
+  font-size: 18px; /* 稍微调大一点图标 */
 }
 .icon-btn:hover { background: #f0f0f0; }
 
-/* 3. 新增：激活状态的样式 */
 .icon-btn.active {
-  color: #1677ff;       /* 选中变蓝 */
-  background: #e6f4ff;  /* 浅蓝背景 */
+  color: #1677ff;
+  background: #e6f4ff;
 }
 </style>

@@ -77,9 +77,12 @@ onBeforeUnmount(() => {
       :currentTab="activeTab" 
       :toc="reader.toc.value"
       :activeHref="reader.activeHref.value"
+
       :theme="reader.theme"
       :fontSize="reader.fontSize"
       :fontFamily="reader.fontFamily"
+      :lineHeight="reader.lineHeight"
+
       @select="reader.goTo"
     />
 
