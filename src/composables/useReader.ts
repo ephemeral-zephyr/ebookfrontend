@@ -4,6 +4,7 @@ import { useReaderProgress } from './useReaderProgress'
 import { useReaderColor } from './useReaderColor'
 import { useReaderFont } from './useReaderFont'
 import { useReaderSearch } from './useReaderSearch'
+import { useReaderAnnotations } from './useReaderAnnotations'
 
 export function useReader(options: {
   bookId: number
@@ -23,6 +24,12 @@ export function useReader(options: {
 
   const search = useReaderSearch(() => core.book.value as any)
 
+  // 2. 初始化标注逻辑
+  const notes = useReaderAnnotations(
+    () => core.book.value as any, 
+    () => core.rendition.value
+  )
+
   const init = async (el: string) => {
 
     await core.initBook(el)
@@ -30,6 +37,10 @@ export function useReader(options: {
     await core.rendition.value?.display(lastCfi || undefined)
     
     core.syncCurrentHref()
+
+    // 3. 【关键】注册标注监听
+    // 必须在 rendition 创建后调用，否则无法监听
+    notes.registerHooks()
 
     core.bindRelocated((loc) => {
       if (!core.book.value) return
@@ -75,6 +86,10 @@ export function useReader(options: {
     searchResults: search.searchResults,
     isSearching: search.isSearching,
     doSearch: search.doSearch,
-    clearSearch: search.clearSearch
+    clearSearch: search.clearSearch,
+
+    // 4. 导出标注数据
+    annotations: notes.annotations,
+    removeAnnotation: notes.removeAnnotation,
   }
 }

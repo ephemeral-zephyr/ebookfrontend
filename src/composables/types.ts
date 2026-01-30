@@ -26,4 +26,13 @@ export interface EpubLocation {
   atEnd: boolean;
 }
 
+export interface Annotation {
+  id: string         // 唯一标识 (uuid 或 时间戳)
+  cfi: string        // 标注在书中的位置 (EpubCFI)
+  text: string       // 选中的文字内容
+  color: string      // 高亮颜色 (如 '#ffeb3b')
+  comment?: string   // (可选) 用户的笔记/感想
+  createdAt: number  // 创建时间
+}
+
 

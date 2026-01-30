@@ -4,6 +4,8 @@ import TocItem from '@/components/Reader/TocItem.vue'
 import SidebarColor from '@/components/Reader/SidebarColor.vue'
 import SidebarFont from '@/components/Reader/SidebarFont.vue'
 import SidebarSearch from '@/components/Reader/SidebarSearch.vue'
+import SidebarNotes from '@/components/Reader/SidebarNotes.vue'
+import type { Annotation } from '@/composables/types'
 import type { TocItem as TocItemType } from '@/composables/types'
 import type { SearchResult } from '@/composables/useReaderSearch'
 // 注意：删除了 import type { Ref } from 'vue'
@@ -22,6 +24,8 @@ const props = defineProps<{
   //searchResults: Ref<SearchResult[]>
   searchResults: SearchResult[]
   isSearching: boolean
+
+  annotations: Annotation[]
 }>()
 
 // 定义所有向上转发的事件
@@ -34,12 +38,14 @@ const emit = defineEmits<{
   (e: 'update:viewMode', val: 'single' | 'double'): void
   (e: 'update:fontFamily', val: string): void
   (e: 'search', q: string): void
+  (e: 'removeAnnotation', id: string): void
 }>()
 
 const panelTitle = computed(() => {
   if (props.currentTab === 'color') return '颜色主题'
   if (props.currentTab === 'font') return '字体排版'
-  if (props.currentTab === 'search') return '全文搜索' 
+  if (props.currentTab === 'search') return '全文搜索'
+  if (props.currentTab === 'notes') return '我的标注' 
   return '目录'
 })
 </script>
@@ -90,6 +96,12 @@ const panelTitle = computed(() => {
       @select="emit('select', $event)"
     />
     
+    <SidebarNotes 
+      v-else-if="currentTab === 'notes'"
+      :annotations="annotations"
+      @select="emit('select', $event)"
+      @remove="emit('removeAnnotation', $event)"
+    />
   </div>
 </template>
 

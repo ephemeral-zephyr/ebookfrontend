@@ -82,6 +82,9 @@ onBeforeUnmount(() => {
       :searchResults="reader.searchResults.value"
       :isSearching="reader.isSearching.value"
       @search="reader.doSearch"
+
+      :annotations="reader.annotations.value"
+      @removeAnnotation="reader.removeAnnotation"
       
       v-model:theme="reader.theme.value"
       v-model:fontSize="reader.fontSize.value"
