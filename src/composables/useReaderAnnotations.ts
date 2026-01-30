@@ -11,29 +11,55 @@ export function useReaderAnnotations(
   // 生成唯一ID的简单辅助函数
   const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2)
 
+  // 辅助函数：根据 CFI 获取章节标题
+  const getChapterTitle = (book: Book, cfi: string): string => {
+    try {
+      // 1. 先尝试通过 navigation.get(cfi) 直接获取目录项
+      // epub.js 的 navigation 对象通常支持通过 href 或 cfi 查找
+      const navItem = (book.navigation as any).get(cfi)
+      if (navItem && navItem.label) {
+        return navItem.label.trim()
+      }
+
+      // 2. 如果没找到，尝试通过 spine (骨架) 获取
+      const spineItem = book.spine.get(cfi)
+      if (spineItem) {
+        // 再次尝试用 href 去目录找
+        const navItemByHref = (book.navigation as any).get(spineItem.href)
+        if (navItemByHref && navItemByHref.label) {
+          return navItemByHref.label.trim()
+        }
+        // 实在找不到，就用 "第 N 章" 兜底
+        return `第 ${spineItem.index + 1} 节`
+      }
+    } catch (e) {
+      console.warn('获取章节标题失败', e)
+    }
+    return '未知章节'
+  }
+
   // 核心 1: 添加标注 (数据 + 渲染)
   const addAnnotation = (cfi: string, text: string) => {
+    const book = getBook() // 获取 book 实例
     const rendition = getRendition()
-    if (!rendition) return
+    if (!rendition || !book) return
 
-    // 1. 创建数据对象
+    // 1. 获取章节标题
+    const title = getChapterTitle(book, cfi)
+
     const newNote: Annotation = {
       id: generateId(),
       cfi,
       text: text.trim(),
-      color: '#ffeb3b', // 默认黄色
-      createdAt: Date.now()
+      color: '#ffeb3b',
+      comment: '',
+      createdAt: Date.now(),
+      chapterTitle: title // 存入
     }
 
-    // 2. 加入列表 (通常这里会同时调用 API 保存到数据库)
     annotations.value.push(newNote)
-
-    // 3. 在书页上渲染高亮
-    // epub.js 内置了 'highlight' 类型，也可以自定义
-    rendition.annotations.add('highlight', cfi, {}, (e: Event) => {
-      // 这里可以处理点击高亮区域的事件，比如弹出删除菜单
-      console.log('点击了标注:', newNote)
-    })
+    
+    rendition.annotations.add('highlight', cfi, {}, () => {})
   }
 
   // 核心 2: 删除标注
@@ -50,6 +76,16 @@ export function useReaderAnnotations(
       
       // 2. 从列表移除 (通常这里也调用 API 同步删除)
       annotations.value.splice(index, 1)
+    }
+  }
+
+  //-- 新增：更新标注 (用于保存笔记) ---
+  const updateAnnotation = (id: string, payload: Partial<Annotation>) => {
+    const note = annotations.value.find(n => n.id === id)
+    if (note) {
+      // 合并更新字段 (例如 { comment: '写的真好' })
+      Object.assign(note, payload)
+      // 如果未来涉及颜色更改，这里可能需要重新渲染高亮
     }
   }
 
@@ -99,6 +135,7 @@ export function useReaderAnnotations(
     addAnnotation,
     removeAnnotation,
     registerHooks,
+    updateAnnotation,
     restoreHighlights
   }
 }

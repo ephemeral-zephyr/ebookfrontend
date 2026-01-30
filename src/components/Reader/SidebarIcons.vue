@@ -4,7 +4,7 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'update:activeTab', tab: string): void
+  (e: 'update:activeTab', val: string): void
 }>()
 </script>
 
@@ -12,27 +12,19 @@ const emit = defineEmits<{
   <div class="sidebar-icons">
     
     <div 
-      class="icon-btn" 
-      :class="{ active: activeTab === 'toc' }"
-      title="目录"
+      class="icon-item" 
+      :class="{ active: activeTab === 'toc' }" 
       @click="emit('update:activeTab', 'toc')"
-    >
-      📂
-    </div>
-
-    <div 
-      class="icon-btn" 
-      :class="{ active: activeTab === 'notes' }" 
-      @click="emit('update:activeTab', 'notes')"
-      title="标注与笔记"
+      title="目录"
     >
       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
       </svg>
     </div>
 
     <div 
-      class="icon-btn" 
+      class="icon-item" 
       :class="{ active: activeTab === 'search' }" 
       @click="emit('update:activeTab', 'search')"
       title="全文搜索"
@@ -44,53 +36,84 @@ const emit = defineEmits<{
     </div>
 
     <div 
-      class="icon-btn" 
-      :class="{ active: activeTab === 'color' }"
-      title="样式"
-      @click="emit('update:activeTab', 'color')"
+      class="icon-item" 
+      :class="{ active: activeTab === 'notes' }" 
+      @click="emit('update:activeTab', 'notes')"
+      title="标注与笔记"
     >
-      🎨
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+      </svg>
+    </div>
+
+    <div class="divider"></div>
+
+    <div 
+      class="icon-item" 
+      :class="{ active: activeTab === 'color' }" 
+      @click="emit('update:activeTab', 'color')"
+      title="颜色主题"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+      </svg>
     </div>
 
     <div 
-      class="icon-btn" 
-      :class="{ active: activeTab === 'font' }"
-      title="排版"
+      class="icon-item" 
+      :class="{ active: activeTab === 'font' }" 
       @click="emit('update:activeTab', 'font')"
+      title="字体排版"
     >
-      Aa
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="4 7 4 4 20 4 20 7"></polyline>
+        <line x1="9" y1="20" x2="15" y2="20"></line>
+        <line x1="12" y1="4" x2="12" y2="20"></line>
+      </svg>
     </div>
+
   </div>
 </template>
 
 <style scoped>
 .sidebar-icons {
-  width: 48px;
+  height: 100%;
   background: #fff;
   border-right: 1px solid #eee;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 16px;
-  z-index: 10;
+  padding-top: 16px; /* 稍微增加顶部间距 */
+  gap: 8px; /* 使用 gap 控制间距 */
 }
-.icon-btn {
-  width: 32px;
-  height: 32px;
-  margin-bottom: 16px;
+
+.icon-item {
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
+  color: #888; /* 默认颜色浅一点，显高级 */
   cursor: pointer;
-  color: #666;
-  border-radius: 4px;
-  transition: all 0.2s;
-  font-size: 18px; /* 稍微调大一点图标 */
+  border-radius: 8px;
+  transition: all 0.2s ease;
 }
-.icon-btn:hover { background: #f0f0f0; }
 
-.icon-btn.active {
+.icon-item:hover {
+  background: #f5f5f5;
+  color: #333;
+}
+
+.icon-item.active {
+  background: #e6f7ff;
   color: #1677ff;
-  background: #e6f4ff;
+}
+
+/* 分割线，把功能区(目录/搜索/标注)和设置区(颜色/字体)分开 */
+.divider {
+  width: 20px;
+  height: 1px;
+  background: #eee;
+  margin: 4px 0;
 }
 </style>

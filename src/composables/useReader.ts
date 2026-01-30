@@ -91,5 +91,6 @@ export function useReader(options: {
     // 4. 导出标注数据
     annotations: notes.annotations,
     removeAnnotation: notes.removeAnnotation,
+    updateAnnotation: notes.updateAnnotation
   }
 }

@@ -85,6 +85,7 @@ onBeforeUnmount(() => {
 
       :annotations="reader.annotations.value"
       @removeAnnotation="reader.removeAnnotation"
+      @updateAnnotation="reader.updateAnnotation"
       
       v-model:theme="reader.theme.value"
       v-model:fontSize="reader.fontSize.value"

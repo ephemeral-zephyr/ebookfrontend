@@ -33,6 +33,7 @@ export interface Annotation {
   color: string      // 高亮颜色 (如 '#ffeb3b')
   comment?: string   // (可选) 用户的笔记/感想
   createdAt: number  // 创建时间
+  chapterTitle: string
 }
 
 

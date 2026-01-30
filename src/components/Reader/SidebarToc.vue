@@ -39,6 +39,7 @@ const emit = defineEmits<{
   (e: 'update:fontFamily', val: string): void
   (e: 'search', q: string): void
   (e: 'removeAnnotation', id: string): void
+  (e: 'updateAnnotation', id: string, payload: Partial<Annotation>): void
 }>()
 
 const panelTitle = computed(() => {
@@ -101,6 +102,7 @@ const panelTitle = computed(() => {
       :annotations="annotations"
       @select="emit('select', $event)"
       @remove="emit('removeAnnotation', $event)"
+      @update="(id, payload) => emit('updateAnnotation', id, payload)"
     />
   </div>
 </template>
