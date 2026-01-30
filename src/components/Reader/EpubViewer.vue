@@ -12,7 +12,7 @@ const props = defineProps<{
   locationsReady: boolean
 }>()
 
-const emit = defineEmits(['prev', 'next', 'resize'])
+const emit = defineEmits(['prev', 'next', 'resize', 'close'])
 
 const progressPercent = computed(() => (props.progress * 100).toFixed(2) + '%')
 const viewerContainer = ref<HTMLElement | null>(null)
@@ -72,8 +72,9 @@ onBeforeUnmount(() => {
   <div class="main-content">
     <div class="main-header">
       <div class="book-tab">
-        <span>{{ title }}</span>
-        <span class="close-btn">×</span>
+        <span class="book-title" :title="title">{{ title }}</span>
+        
+        <span class="close-btn" @click="emit('close')" title="关闭书籍">×</span>
       </div>
       <div class="breadcrumbs">{{ activeHref }}</div>
     </div>
@@ -173,7 +174,47 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
-.book-tab { height: 32px; padding: 0 16px; display: inline-flex; align-items: center; border-right: 1px solid #eee; font-size: 12px; }
+/* Header 样式微调 */
+.book-tab { 
+  height: 32px; 
+  padding: 0 8px 0 16px; /* 右侧 padding 减小，给按钮腾位置 */
+  display: inline-flex; 
+  align-items: center; 
+  border-right: 1px solid #eee; 
+  font-size: 12px; 
+  background: #fff; /* 模拟标签页背景 */
+  position: relative;
+}
+
+.book-title {
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: 8px;
+  font-weight: 500;
+  color: #333;
+}
+
+/* 3. 关闭按钮样式 */
+.close-btn {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%; /* 圆形按钮 */
+  cursor: pointer;
+  color: #999;
+  font-size: 14px;
+  line-height: 1;
+  transition: all 0.2s;
+}
+
+.close-btn:hover {
+  background-color: #ff4d4f; /* 悬停变红 */
+  color: #fff;
+}
 .breadcrumbs { flex: 1; display: flex; align-items: center; padding-left: 16px; color: #999; font-size: 12px; }
 
 </style>

@@ -81,16 +81,7 @@ onBeforeUnmount(() => {
         :activeTab="activeTab" 
         @update:activeTab="val => activeTab = val" 
       />
-      <div class="bottom-actions">
-        <div 
-          class="icon-btn" 
-          title="回到书架" 
-          @click="viewMode = 'shelf'"
-          :class="{ active: viewMode === 'shelf' }"
-        >
-          📚
-        </div>
-      </div>
+      
     </div>
 
     <SidebarToc 
@@ -144,6 +135,7 @@ onBeforeUnmount(() => {
         @prev="reader.prev"
         @next="reader.next"
         @resize="reader.resize"
+        @close="viewMode = 'shelf'"
       />
 
       </div>
@@ -168,15 +160,6 @@ onBeforeUnmount(() => {
   flex-direction: column;
   justify-content: space-between; /* 让底部按钮沉底 */
 }
-
-/* 底部按钮样式 */
-.bottom-actions { padding-bottom: 16px; display: flex; justify-content: center; }
-.icon-btn { 
-  width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; 
-  cursor: pointer; font-size: 20px; border-radius: 8px; transition: background 0.2s; 
-}
-.icon-btn:hover { background: #f5f5f5; }
-.icon-btn.active { background: #e6f7ff; }
 
 .layout-sidebar {
   /* 宽度由 style 绑定控制 */
