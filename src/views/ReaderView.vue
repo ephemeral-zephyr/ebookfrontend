@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useReader } from '@/composables/useReader'
 
 import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
 import EpubViewer from '@/components/Reader/EpubViewer.vue'
 
+const route = useRoute()
+const bookId = Number(route.params.id) || 1 // 2. 获取 ID，默认也是 1
+
 const reader = useReader({
-  bookId: 1,
-  bookUrl: '/books/demo.epub'
+  bookId: bookId, 
+  // 暂时所有ID都指向这本 demo 书
+  // 未来这里会变成: bookUrl: `/api/books/${bookId}/file`
+  bookUrl: '/books/demo.epub' 
 })
 
 // --- 状态管理 ---
