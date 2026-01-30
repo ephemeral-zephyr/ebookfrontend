@@ -1,5 +1,4 @@
-import { Book } from 'epubjs'
-import { ref } from 'vue' // 引入 ref
+import { ref } from 'vue'
 import { useEpubCore } from './useEpubCore'
 import { useReaderProgress } from './useReaderProgress'
 import { useReaderColor } from './useReaderColor'
@@ -7,38 +6,42 @@ import { useReaderFont } from './useReaderFont'
 import { useReaderSearch } from './useReaderSearch'
 import { useReaderAnnotations } from './useReaderAnnotations'
 
-
 export function useReader() {
   const core = useEpubCore()
+  
+  // 【修改点 1】：定义响应式 bookId
   const currentBookId = ref<number>(0)
+
+  // 【修改点 2】：传入 Ref 类型的 bookId
   const progressHelper = useReaderProgress(
-    1, // 初始传 0，init 时会更新
+    currentBookId, 
     core.book as any,
     core.locationsReady
   )
   
   const color = useReaderColor(() => core.rendition.value)
-  // font 现在包含了 排版 + 视图
   const font = useReaderFont(() => core.rendition.value)
-
   const search = useReaderSearch(() => core.book.value as any)
-
-  // 2. 初始化标注逻辑
   const notes = useReaderAnnotations(
     () => core.book.value as any, 
     () => core.rendition.value
   )
 
   const init = async (el: string, id: number, url: string) => {
-
-    await core.initBook(el,url)
+    // 1. 先更新 ID，这样 progressHelper 知道该去拉哪本书的数据
+    currentBookId.value = id
+    
+    // 2. 尝试获取上次进度 (此时还没加载书，很快)
     const lastCfi = await progressHelper.loadProgress()
-    await core.rendition.value?.display(lastCfi || undefined)
+    console.log('读取到进度:', lastCfi)
+
+    // 3. 初始化书籍，并直接传入 lastCfi
+    // 这样 useEpubCore 里的 display() 就会直接渲染正确位置
+    await core.initBook(el, url, lastCfi || undefined)
     
     core.syncCurrentHref()
 
-    // 3. 【关键】注册标注监听
-    // 必须在 rendition 创建后调用，否则无法监听
+    // 4. 注册钩子
     notes.registerHooks()
 
     core.bindRelocated((loc) => {
@@ -50,7 +53,7 @@ export function useReader() {
     })
 
     color.apply()
-    font.apply() // 这里会自动应用 font 里的 viewMode
+    font.apply()
   }
 
   return {
@@ -58,36 +61,31 @@ export function useReader() {
     next: () => core.rendition.value?.next(),
     prev: () => core.rendition.value?.prev(),
     resize: core.resize,
-    
     goTo: (href: string) => {
-      // 如果不是 cfi (不包含 epubcfi)，则认为是 href，需要更新 activeHref
       if (!href.startsWith('epubcfi')) {
         core.activeHref.value = href
       }
       return core.rendition.value?.display(href)
     },
-
     toc: core.toc,
     activeHref: core.activeHref,
     locationsReady: core.locationsReady, 
-    progress: progressHelper.progress, 
+    progress: progressHelper.progress,
+    // 【新增】：导出元数据，用于显示标题
+    metadata: core.metadata,
 
-    // 导出状态 (viewMode 现在来源于 font)
     fontFamily: font.fontFamily,
     fontSize: font.fontSize,
     lineHeight: font.lineHeight,
     fontWeight: font.fontWeight,
-    viewMode: font.viewMode, // 从 font 导出
-    
+    viewMode: font.viewMode,
     theme: color.theme,
 
-    // search
     searchResults: search.searchResults,
     isSearching: search.isSearching,
     doSearch: search.doSearch,
     clearSearch: search.clearSearch,
 
-    // 4. 导出标注数据
     annotations: notes.annotations,
     removeAnnotation: notes.removeAnnotation,
     updateAnnotation: notes.updateAnnotation

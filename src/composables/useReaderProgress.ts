@@ -1,75 +1,82 @@
 import { ref, watch, type Ref } from 'vue'
-import axios from 'axios'
+import axios from 'axios' // 假设你用 axios，或者你的 http utils
 import type { Book } from 'epubjs'
 import type { EpubLocation } from './types'
 
-// 【修改点1】增加传入参数：book ref 和 locationsReady ref
+// 【修改点 1】：bookId 的类型改为 Ref<number>
 export function useReaderProgress(
-  bookId: number, 
+  bookId: Ref<number>, 
   book: Ref<Book | null>, 
   locationsReady: Ref<boolean>
 ) {
   const progress = ref(0)
   const currentHref = ref('')
-  
-  // 【修改点2】新增一个变量，专门记录当前的 CFI，供后续重算使用
   const currentCfi = ref('') 
 
   const loadProgress = async () => {
-    const res = await axios.get('/api/reader/progress', {
-      params: { bookId }
-    })
-    return res.data?.cfi ?? null
+    // 【修改点 2】：使用 bookId.value
+    if (!bookId.value) return null
+    try {
+      // 这里的 API 地址根据你的实际情况调整
+      const res = await axios.get('/api/reader/progress', {
+        params: { bookId: bookId.value }
+      })
+      // 假设后端返回格式是 { data: { cfi: '...' } }
+      return res.data?.cfi ?? null
+    } catch (e) {
+      console.warn('获取进度失败', e)
+      return null
+    }
   }
 
   const saveProgress = async (cfi: string) => {
-    // 只有当页码计算完成，百分比才是准的，这时候再存进度更有意义
-    // 或者你可以选择只存 cfi，后端不存 progress
-    await axios.post('/api/reader/progress', {
-      bookId,
-      cfi,
-      progress: progress.value
-    })
+    if (!bookId.value) return
+    try {
+      await axios.post('/api/reader/progress', {
+        bookId: bookId.value,
+        cfi,
+        progress: progress.value
+      })
+    } catch (e) {
+      // 静默失败，不要打扰用户
+    }
   }
 
-  // 翻页时触发
   const handleRelocated = (bookInstance: Book, location: EpubLocation) => {
     const cfi = location.start.cfi
     const href = location.start.href
     
     currentHref.value = href
-    currentCfi.value = cfi // 【关键】保存当前 CFI
+    currentCfi.value = cfi 
 
-    // 【修改点3】分情况处理
     if (locationsReady.value) {
-      // 1. 如果页码已经算好了，直接算百分比并保存
       const p = bookInstance.locations.percentageFromCfi(cfi)
       if (!isNaN(p)) {
+        // 保留 1 位小数，体验更好
         progress.value = p
         saveProgress(cfi)
       }
     } else {
-      // 2. 如果页码还在算（locationsReady 为 false）
-      // 咱们暂时不算百分比（保持为 0），只保存位置（CFI）到服务器
-      // 这样用户下次进来还能回到这一页，只是暂时看不到百分比
       saveProgress(cfi) 
     }
   }
 
-  // 【修改点4】核心逻辑：监听“页码计算完成”的信号
+  // 监听 Locations 准备就绪，补算百分比
   watch(locationsReady, (isReady) => {
     if (isReady && book.value && currentCfi.value) {
-      console.log('Progress: 收到就绪信号，补算进度...')
-      
-      // 拿出刚才存的 currentCfi，重新计算精准的百分比
       const p = book.value.locations.percentageFromCfi(currentCfi.value)
-      
       if (!isNaN(p)) {
         progress.value = p
-        // 可选：算准了之后，更新一下服务器上的 progress 字段
         saveProgress(currentCfi.value) 
       }
     }
+  })
+
+  // 【新增】：监听 bookId 变化，重置进度状态（防止残留上一本书的进度）
+  watch(bookId, () => {
+    progress.value = 0
+    currentCfi.value = ''
+    currentHref.value = ''
   })
 
   return {

@@ -6,7 +6,8 @@ import { useReader } from '@/composables/useReader'
 import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
 import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' // 新组件
-
+import EpubViewer from '@/components/Reader/EpubViewer.vue'
+ 
 // --- 状态管理 ---
 // 定义视图模式：将来可以加 'settings', 'profile' 等
 type ViewMode = 'shelf' | 'reader' 
@@ -133,11 +134,17 @@ onBeforeUnmount(() => {
         @open-book="onOpenBook" 
       />
 
-      <div 
-        v-else-if="viewMode === 'reader'" 
-        id="viewer" 
-        class="epub-viewer"
-      ></div>
+      <EpubViewer 
+        v-else-if="viewMode === 'reader'"
+        :title="reader.metadata.value?.title || '加载中...'"
+        :activeHref="reader.activeHref.value"
+        :progress="reader.progress.value"
+        :locationsReady="reader.locationsReady.value"
+        
+        @prev="reader.prev"
+        @next="reader.next"
+        @resize="reader.resize"
+      />
 
       </div>
   </div>
