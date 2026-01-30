@@ -51,7 +51,7 @@ const activeTab = ref('toc')
 // --- 核心交互逻辑 ---
 
 // 从书架打开书籍
-const onOpenBook = async (book: { id: number, url: string }) => {
+const onOpenBook = async (book: { id: number, url: string | ArrayBuffer }) => {
   // 1. 切换视图
   viewMode.value = 'reader'
   

@@ -38,9 +38,11 @@ export function useEpubCore() {
   }
 
   // 【修改点 2】initBook 接收 url 和 initialCfi
-  const initBook = async (el: string, url: string, initialCfi?: string) => {
+  const initBook = async (el: string, urlOrData: string | ArrayBuffer, initialCfi?: string) => {
+    console.log(`[Step 1] initBook 开始调用, URL: ${typeof urlOrData}, 初始CFI: ${initialCfi}`)
     // 销毁旧实例，防止内存泄漏
     if (book.value) {
+      console.log('[Step 1.1] 销毁旧实例')
       book.value.destroy()
       book.value = null
       toc.value = []
@@ -49,14 +51,20 @@ export function useEpubCore() {
     }
 
     // 初始化新书
-    book.value = ePub(url)
+    // 初始化
+      console.log('[Step 2] 创建 ePub 实例')
+      // 针对 Blob URL，有时指定 openAs 会有帮助，但通常 ePub 能自动识别
+    book.value = ePub(urlOrData)
+    console.log('[Step 3] 等待 book.ready...')
     await book.value.ready
+    console.log('[Step 4] book.ready 完成')
 
     // 【核心修复】类型断言解决 TS 报错
     // epub.js 的类型定义缺失 package，需要 as any
     metadata.value = (book.value as any).package.metadata
 
     toc.value = book.value.navigation.toc as TocItem[]
+    console.log('[Step 5] 开始 renderTo')
 
     rendition.value = book.value.renderTo(el, {
       width: '100%',
@@ -96,16 +104,30 @@ export function useEpubCore() {
 
     // 【修改点 3】如果有存档位置，直接渲染到存档；否则渲染第一页
     // 这解决了“无法跳转”的问题，同时也保证了首屏速度
+    console.log('[Step 6] 准备 Display 初始位置')
     console.log('正在渲染初始位置:', initialCfi || '首页')
     await rendition.value.display(initialCfi || undefined)
+    console.log('[Step 7] Display 完成，内容应该可见了')
 
+    // 【关键修改】：这里加 try-catch，防止页码计算失败导致一直 Loading
+    try {
+      // 先生成少量的，保证进度条能出来 (比如先分 1000 份，或者根据实际情况)
+      // 这里的参数 160 是字符数，越小越精确但越慢
+      await book.value.locations.generate(1000) 
+      console.log('[Step 9] 页码计算完成')
+      locationsReady.value = true
+    } catch (locErr) {
+      console.error('[Step 9 Error] 页码计算出错，但阅读应该不受影响:', locErr)
+      // 即使出错，也设为 true，去掉“加载中”提示，只是进度条可能不准
+      locationsReady.value = true 
+    }
     // 后台计算页码，不阻塞显示
-    book.value.locations.generate(160).then(() => {
-        console.log('页码计算完成')
-        locationsReady.value = true
-    }).catch((err: any) => {
-        console.error('页码计算失败', err)
-    })
+    // book.value.locations.generate(160).then(() => {
+    //     console.log('页码计算完成')
+    //     locationsReady.value = true
+    // }).catch((err: any) => {
+    //     console.error('页码计算失败', err)
+    // })
 
   }
 

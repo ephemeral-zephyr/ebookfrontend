@@ -27,7 +27,7 @@ export function useReader() {
     () => core.rendition.value
   )
 
-  const init = async (el: string, id: number, url: string) => {
+  const init = async (el: string, id: number, urlOrData: string | ArrayBuffer) => {
     // 1. 先更新 ID，这样 progressHelper 知道该去拉哪本书的数据
     currentBookId.value = id
     
@@ -37,7 +37,7 @@ export function useReader() {
 
     // 3. 初始化书籍，并直接传入 lastCfi
     // 这样 useEpubCore 里的 display() 就会直接渲染正确位置
-    await core.initBook(el, url, lastCfi || undefined)
+    await core.initBook(el, urlOrData, lastCfi || undefined)
     
     core.syncCurrentHref()
 
