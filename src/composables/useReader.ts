@@ -89,6 +89,10 @@ export function useReader() {
 
     annotations: notes.annotations,
     removeAnnotation: notes.removeAnnotation,
-    updateAnnotation: notes.updateAnnotation
+    updateAnnotation: notes.updateAnnotation,
+    
+    // 【新增】导出菜单相关
+    menuState: notes.menuState,
+    confirmSelection: notes.confirmSelection
   }
 }

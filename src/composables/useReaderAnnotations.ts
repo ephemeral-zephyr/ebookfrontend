@@ -11,6 +11,14 @@ export function useReaderAnnotations(
   currentBookId: Ref<number> 
 ) {
   const annotations = ref<Annotation[]>([])
+  // 【新增】菜单状态
+  const menuState = ref({
+    visible: false,
+    x: 0,
+    y: 0,
+    cfi: '',
+    text: ''
+  })
 
   // 1. 从 DB 加载标注
   const loadAnnotations = async () => {
@@ -115,48 +123,101 @@ export function useReaderAnnotations(
   }
 
   // 注册钩子：当书的内容重新渲染时（比如翻页），需要重新画高亮
-  // 注册钩子
   const registerHooks = () => {
     const rendition = getRendition()
-    if (!rendition) return console.warn('Rendition 未初始化，无法注册钩子')
+    if (!rendition) return
+
+    // 1. 样式注入 (保持不变)
+    rendition.hooks.content.register((contents: any) => {
+      const doc = contents.document
+      const style = doc.createElement('style')
+      style.innerHTML = `::selection { background: rgba(255, 235, 59, 0.3); }` 
+      doc.head.appendChild(style)
+    })
     
-    // 1. 监听章节加载 (保持不变，用于翻页后重新画高亮)
-    rendition.hooks.content.register(() => {
-       applyAnnotationsToRendition()
-    })
+    // 【核心修改】：使用一个标志位来忽略“自带的点击”
+    let ignoreNextClick = false
 
-    // 2. 【核心修复】监听文字选中事件 (selected)
+    // 2. 处理选中 (Selected)
     rendition.on('selected', (cfiRange: string, contents: any) => {
-      console.log('用户选中了文字，CFI范围:', cfiRange)
       
-      // 为了调试，我们要获取选中的真实文本内容
-      // epub.js 的 getRange(cfi) 可以拿到 Range 对象
+      // 【关键】：立起盾牌，告诉 Click 事件“接下来这次点击不算数”
+      ignoreNextClick = true
+
       const range = rendition.getRange(cfiRange)
-      const text = range ? range.toString() : '未知文本'
-      console.log('选中的文本内容:', text)
+      const text = range ? range.toString() : ''
+      if (!text) return
 
-      // --- 【临时测试逻辑】 ---
-      // 为了验证功能，我们先做一个“自动高亮”：
-      // 只要选中，就自动加一个黄色高亮并存入数据库
-      // 等验证成功了，我们再把这里改成“弹出菜单”
-      
-      const newNote: Annotation = {
-        id: crypto.randomUUID(), // 需要确保环境支持，或者用 Date.now().toString()
-        cfi: cfiRange,
-        text: text,
-        color: '#ffeb3b', // 默认黄
-        comment: '',
-        chapterTitle: '未知章节', // 暂时写死，后续优化
-        createdAt: Date.now()
-      }
+      const rect = range.getBoundingClientRect()
+      const viewerRect = document.getElementById('viewer')?.getBoundingClientRect()
 
-      addAnnotation(newNote)
+      if (rect && viewerRect) {
+        const x = viewerRect.left + rect.left + (rect.width / 2)
+        const y = viewerRect.top + rect.top - 40 
 
-      // 选中后，清除浏览器的蓝色原生选中状态，体验更好
-      if (contents && contents.window) {
-        contents.window.getSelection().removeAllRanges()
+        menuState.value = {
+          visible: true,
+          x,
+          y,
+          cfi: cfiRange,
+          text
+        }
       }
     })
+
+    // 3. 处理点击 (Click) - 消耗盾牌逻辑
+    rendition.on('click', (e: Event) => {
+      // 如果菜单本来就是关的，直接无视
+      if (!menuState.value.visible) return
+
+      // 【核心逻辑】：检查是否有“免死金牌”
+      if (ignoreNextClick) {
+        // 消耗掉这个标志位，下次点击就会生效了
+        ignoreNextClick = false
+        return
+      }
+
+      // 如果没有标志位，说明这是用户特意点的第二次
+      menuState.value.visible = false
+      
+      // 清除选中状态
+      const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement
+      iframe?.contentWindow?.getSelection()?.removeAllRanges()
+    })
+    
+    // 翻页必关
+    rendition.on('relocated', () => {
+      menuState.value.visible = false
+      ignoreNextClick = false // 翻页重置状态
+    })
+  }
+  
+  // 【新增】处理菜单动作：用户选了颜色
+  const confirmSelection = (color: string) => {
+    if (!menuState.value.visible) return
+
+    const newNote: Annotation = {
+      id: crypto.randomUUID(),
+      cfi: menuState.value.cfi,
+      text: menuState.value.text,
+      color: color,
+      comment: '',
+      chapterTitle: '未知章节', // 之后我们可以优化这里
+      createdAt: Date.now()
+    }
+
+    addAnnotation(newNote)
+    
+    // 操作完成，关闭菜单
+    menuState.value.visible = false
+    
+    // 清除选中区
+    const rendition = getRendition()
+    // epub.js 没有直接清除选中的简单 API，
+    // 通常可以通过重新 display 或者让 iframe 的 selection 清空
+    // 这里我们简单处理：
+    const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement
+    iframe?.contentWindow?.getSelection()?.removeAllRanges()
   }
 
   // 监听 bookId 变化，自动加载
@@ -170,6 +231,8 @@ export function useReaderAnnotations(
 
   return {
     annotations,
+    menuState,       // 导出菜单状态
+    confirmSelection,// 导出确认函数
     addAnnotation,     // 导出给外部调用 (比如选中菜单)
     removeAnnotation,
     updateAnnotation,

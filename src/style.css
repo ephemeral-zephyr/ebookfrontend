@@ -82,4 +82,16 @@ html, body, #app {
   button {
     background-color: #f9f9f9;
   }
+
+}
+
+::selection {
+  background: rgba(255, 235, 59, 0.3); /* 淡黄色，不再是刺眼的深蓝 */
+  color: inherit;
+}
+
+/* 2. 禁止图片被拖拽 (防止误触) */
+img {
+  -webkit-user-drag: none;
+  user-select: none;
 }

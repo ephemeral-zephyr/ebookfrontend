@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { debounce } from 'lodash-es'
-
+import SelectionMenu from '@/components/Reader/SelectionMenu.vue'
 
 
 // 1. 定义 Props 接口，增加 locationReady
@@ -10,9 +10,14 @@ const props = defineProps<{
   activeHref: string
   progress: number
   locationsReady: boolean
+
+  // 2. 接收菜单状态
+  menuVisible: boolean
+  menuX: number
+  menuY: number
 }>()
 
-const emit = defineEmits(['prev', 'next', 'resize', 'close'])
+const emit = defineEmits(['prev', 'next', 'resize', 'close','select-color', 'menu-close'])
 
 const progressPercent = computed(() => (props.progress * 100).toFixed(2) + '%')
 const viewerContainer = ref<HTMLElement | null>(null)
@@ -79,9 +84,16 @@ onBeforeUnmount(() => {
       <div class="breadcrumbs">{{ activeHref }}</div>
     </div>
 
-    <div 
-      class="reader-wrapper" ref="viewerContainer">
+    <div class="reader-wrapper" ref="viewerContainer">
       <div id="viewer"></div>
+
+      <SelectionMenu 
+        :visible="menuVisible"
+        :x="menuX"
+        :y="menuY"
+        @select-color="(c) => emit('select-color', c)"
+        @close="emit('menu-close')"
+      />
     </div>
 
     <div class="main-footer">
