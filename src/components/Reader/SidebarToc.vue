@@ -3,7 +3,9 @@ import { computed } from 'vue'
 import TocItem from '@/components/Reader/TocItem.vue'
 import SidebarColor from '@/components/Reader/SidebarColor.vue'
 import SidebarFont from '@/components/Reader/SidebarFont.vue'
+import SidebarSearch from '@/components/Reader/SidebarSearch.vue'
 import type { TocItem as TocItemType } from '@/composables/types'
+import type { SearchResult } from '@/composables/useReaderSearch'
 // 注意：删除了 import type { Ref } from 'vue'
 
 const props = defineProps<{
@@ -17,6 +19,9 @@ const props = defineProps<{
   lineHeight: number
   fontWeight: number
   viewMode: 'single' | 'double'
+  //searchResults: Ref<SearchResult[]>
+  searchResults: SearchResult[]
+  isSearching: boolean
 }>()
 
 // 定义所有向上转发的事件
@@ -28,11 +33,13 @@ const emit = defineEmits<{
   (e: 'update:fontWeight', val: number): void
   (e: 'update:viewMode', val: 'single' | 'double'): void
   (e: 'update:fontFamily', val: string): void
+  (e: 'search', q: string): void
 }>()
 
 const panelTitle = computed(() => {
   if (props.currentTab === 'color') return '颜色主题'
   if (props.currentTab === 'font') return '字体排版'
+  if (props.currentTab === 'search') return '全文搜索' 
   return '目录'
 })
 </script>
@@ -73,6 +80,14 @@ const panelTitle = computed(() => {
       @update:fontWeight="emit('update:fontWeight', $event)"
       @update:viewMode="emit('update:viewMode', $event)"
       @update:fontFamily="emit('update:fontFamily', $event)"
+    />
+
+    <SidebarSearch
+      v-else-if="currentTab === 'search'"
+      :results="searchResults"
+      :isSearching="isSearching"
+      @search="emit('search', $event)"
+      @select="emit('select', $event)"
     />
     
   </div>

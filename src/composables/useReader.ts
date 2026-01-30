@@ -3,6 +3,7 @@ import { useEpubCore } from './useEpubCore'
 import { useReaderProgress } from './useReaderProgress'
 import { useReaderColor } from './useReaderColor'
 import { useReaderFont } from './useReaderFont'
+import { useReaderSearch } from './useReaderSearch'
 
 export function useReader(options: {
   bookId: number
@@ -20,9 +21,11 @@ export function useReader(options: {
   // font 现在包含了 排版 + 视图
   const font = useReaderFont(() => core.rendition.value)
 
-  const init = async (el: string) => {
-    await core.initBook(el)
+  const search = useReaderSearch(() => core.book.value as any)
 
+  const init = async (el: string) => {
+
+    await core.initBook(el)
     const lastCfi = await progressHelper.loadProgress()
     await core.rendition.value?.display(lastCfi || undefined)
     
@@ -47,8 +50,11 @@ export function useReader(options: {
     resize: core.resize,
     
     goTo: (href: string) => {
-      core.activeHref.value = href; 
-      return core.rendition.value?.display(href);
+      // 如果不是 cfi (不包含 epubcfi)，则认为是 href，需要更新 activeHref
+      if (!href.startsWith('epubcfi')) {
+        core.activeHref.value = href
+      }
+      return core.rendition.value?.display(href)
     },
 
     toc: core.toc,
@@ -63,6 +69,12 @@ export function useReader(options: {
     fontWeight: font.fontWeight,
     viewMode: font.viewMode, // 从 font 导出
     
-    theme: color.theme
+    theme: color.theme,
+
+    // search
+    searchResults: search.searchResults,
+    isSearching: search.isSearching,
+    doSearch: search.doSearch,
+    clearSearch: search.clearSearch
   }
 }

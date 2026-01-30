@@ -75,8 +75,13 @@ onBeforeUnmount(() => {
       class="layout-sidebar"
       :style="{ flexBasis: sidebarWidth + 'px' }"
       :currentTab="activeTab" 
+
       :toc="reader.toc.value"
       :activeHref="reader.activeHref.value"
+
+      :searchResults="reader.searchResults.value"
+      :isSearching="reader.isSearching.value"
+      @search="reader.doSearch"
       
       v-model:theme="reader.theme.value"
       v-model:fontSize="reader.fontSize.value"
