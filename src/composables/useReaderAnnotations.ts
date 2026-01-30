@@ -1,141 +1,179 @@
-import { ref } from 'vue'
-import type { Rendition, Book } from 'epubjs'
+// src/composables/useReaderAnnotations.ts
+import { ref, type Ref, watch } from 'vue'
+import type { Book, Rendition } from 'epubjs'
 import type { Annotation } from './types'
+import { db } from '@/db' // 引入 DB
 
 export function useReaderAnnotations(
   getBook: () => Book | null,
-  getRendition: () => Rendition | null
+  getRendition: () => Rendition | null,
+  // 新增：需要知道当前是哪本书，用来查 DB
+  currentBookId: Ref<number> 
 ) {
   const annotations = ref<Annotation[]>([])
 
-  // 生成唯一ID的简单辅助函数
-  const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2)
-
-  // 辅助函数：根据 CFI 获取章节标题
-  const getChapterTitle = (book: Book, cfi: string): string => {
+  // 1. 从 DB 加载标注
+  const loadAnnotations = async () => {
+    if (!currentBookId.value) return
     try {
-      // 1. 先尝试通过 navigation.get(cfi) 直接获取目录项
-      // epub.js 的 navigation 对象通常支持通过 href 或 cfi 查找
-      const navItem = (book.navigation as any).get(cfi)
-      if (navItem && navItem.label) {
-        return navItem.label.trim()
-      }
-
-      // 2. 如果没找到，尝试通过 spine (骨架) 获取
-      const spineItem = book.spine.get(cfi)
-      if (spineItem) {
-        // 再次尝试用 href 去目录找
-        const navItemByHref = (book.navigation as any).get(spineItem.href)
-        if (navItemByHref && navItemByHref.label) {
-          return navItemByHref.label.trim()
-        }
-        // 实在找不到，就用 "第 N 章" 兜底
-        return `第 ${spineItem.index + 1} 节`
-      }
+      // 从 annotations 表查找 bookId 匹配的所有记录
+      const list = await db.annotations.where('bookId').equals(currentBookId.value).toArray()
+      
+      // 转换一下格式 (虽然 DB 结构和 Annotation 类型基本一致，但保险起见)
+      annotations.value = list.map(item => ({
+        ...item,
+        // 确保颜色有默认值
+        color: item.color || '#ffeb3b' 
+      }))
+      
+      // 加载完数据后，需要在电子书上“画”出来
+      applyAnnotationsToRendition()
+      
     } catch (e) {
-      console.warn('获取章节标题失败', e)
-    }
-    return '未知章节'
-  }
-
-  // 核心 1: 添加标注 (数据 + 渲染)
-  const addAnnotation = (cfi: string, text: string) => {
-    const book = getBook() // 获取 book 实例
-    const rendition = getRendition()
-    if (!rendition || !book) return
-
-    // 1. 获取章节标题
-    const title = getChapterTitle(book, cfi)
-
-    const newNote: Annotation = {
-      id: generateId(),
-      cfi,
-      text: text.trim(),
-      color: '#ffeb3b',
-      comment: '',
-      createdAt: Date.now(),
-      chapterTitle: title // 存入
-    }
-
-    annotations.value.push(newNote)
-    
-    rendition.annotations.add('highlight', cfi, {}, () => {})
-  }
-
-  // 核心 2: 删除标注
-  const removeAnnotation = (id: string) => {
-    const index = annotations.value.findIndex(n => n.id === id)
-    if (index > -1) {
-      const note = annotations.value[index]
-      const rendition = getRendition()
-      
-      // 1. 从书页移除高亮
-      if (rendition) {
-        rendition.annotations.remove(note.cfi, 'highlight')
-      }
-      
-      // 2. 从列表移除 (通常这里也调用 API 同步删除)
-      annotations.value.splice(index, 1)
+      console.error('加载标注失败', e)
     }
   }
 
-  //-- 新增：更新标注 (用于保存笔记) ---
-  const updateAnnotation = (id: string, payload: Partial<Annotation>) => {
-    const note = annotations.value.find(n => n.id === id)
-    if (note) {
-      // 合并更新字段 (例如 { comment: '写的真好' })
-      Object.assign(note, payload)
-      // 如果未来涉及颜色更改，这里可能需要重新渲染高亮
-    }
-  }
-
-  // 核心 3: 绑定选中事件
-  // 这个函数需要在 rendition 初始化完成后调用
-  const registerHooks = () => {
-    const rendition = getRendition()
-    const book = getBook()
-    if (!rendition || !book) return
-
-    // 监听 'selected' 事件：用户选中一段文字松开鼠标时触发
-    rendition.on('selected', (cfiRange: string, contents: any) => {
-      // 1. 获取选中的真实文字内容
-      // 需要通过 book.getRange(cfi) 拿到 Range 对象，再 toString
-      book.getRange(cfiRange).then((range) => {
-        const text = range ? range.toString() : ''
-        
-        if (text) {
-          // 2. 添加标注
-          addAnnotation(cfiRange, text)
-          
-          // 3. 清除浏览器的原生选中状态 (不然看起来很乱)
-          const selection = contents.window.getSelection()
-          selection?.removeAllRanges()
-        }
-      })
-    })
-
-    console.log('标注功能已就绪，试着选中一段文字吧！')
-  }
-
-  // 核心 4: 恢复已有标注 (比如从数据库加载后)
-  // 每次翻页或者重新打开书时，如果 annotations 列表里有数据，需要重新渲染到当前页
-  // epub.js 的 annotations 其实是存储在内存里的，翻页后它会自动处理，
-  // 但如果是初次加载，需要遍历 add 一遍。
-  const restoreHighlights = () => {
+  // 2. 将标注渲染到页面上 (epub.js 核心逻辑)
+  const applyAnnotationsToRendition = () => {
     const rendition = getRendition()
     if (!rendition) return
+
+    // 先清除所有旧的渲染 (防止重复)
+    // 这里的 'annotations' 是 epub.js 内部的命名空间，不要搞混
+    // rendition.annotations.remove(...) 只能一个个删，或者我们假定 epub.js 会处理
     
     annotations.value.forEach(note => {
-      rendition.annotations.add('highlight', note.cfi, {}, () => {})
+      // 使用 epub.js 的 add 方法高亮
+      // type, cfiRange, data, cb, className, styles
+      rendition.annotations.add('highlight', note.cfi, {}, () => {}, 'hl-class', {
+        fill: note.color,
+        'fill-opacity': '0.3',
+        'mix-blend-mode': 'multiply'
+      })
     })
   }
+
+  // 3. 添加标注 (保存到 DB)
+  const addAnnotation = async (note: Annotation) => {
+    // 先更新 UI
+    annotations.value.push(note)
+    
+    // 再画到书上
+    const rendition = getRendition()
+    rendition?.annotations.add('highlight', note.cfi, {}, () => {}, 'hl-class', {
+        fill: note.color,
+        'fill-opacity': '0.3',
+        'mix-blend-mode': 'multiply'
+    })
+
+    // 最后存 DB
+    if (currentBookId.value) {
+      await db.annotations.add({
+        id: note.id,
+        bookId: currentBookId.value,
+        cfi: note.cfi,
+        text: note.text,
+        color: note.color,
+        comment: note.comment,
+        chapterTitle: note.chapterTitle,
+        createdAt: note.createdAt
+      })
+    }
+  }
+
+  // 4. 删除标注 (从 DB 移除)
+  const removeAnnotation = async (id: string) => {
+    const target = annotations.value.find(a => a.id === id)
+    if (!target) return
+
+    // UI 移除
+    annotations.value = annotations.value.filter(a => a.id !== id)
+    
+    // 画布移除
+    const rendition = getRendition()
+    rendition?.annotations.remove(target.cfi, 'highlight')
+
+    // DB 移除
+    await db.annotations.delete(id)
+  }
+  
+  // 更新标注 (比如修改笔记内容)
+  const updateAnnotation = async (id: string, payload: Partial<Annotation>) => {
+    const idx = annotations.value.findIndex(a => a.id === id)
+    if (idx === -1) return
+    
+    // 更新内存
+    const oldNote = annotations.value[idx]
+    const newNote = { ...oldNote, ...payload }
+    annotations.value[idx] = newNote
+    
+    // 如果颜色变了，需要重画 (简化起见，这里先不处理重画逻辑，通常用户只改笔记内容)
+    
+    // 更新 DB
+    await db.annotations.update(id, payload)
+  }
+
+  // 注册钩子：当书的内容重新渲染时（比如翻页），需要重新画高亮
+  // 注册钩子
+  const registerHooks = () => {
+    const rendition = getRendition()
+    if (!rendition) return console.warn('Rendition 未初始化，无法注册钩子')
+    
+    // 1. 监听章节加载 (保持不变，用于翻页后重新画高亮)
+    rendition.hooks.content.register(() => {
+       applyAnnotationsToRendition()
+    })
+
+    // 2. 【核心修复】监听文字选中事件 (selected)
+    rendition.on('selected', (cfiRange: string, contents: any) => {
+      console.log('用户选中了文字，CFI范围:', cfiRange)
+      
+      // 为了调试，我们要获取选中的真实文本内容
+      // epub.js 的 getRange(cfi) 可以拿到 Range 对象
+      const range = rendition.getRange(cfiRange)
+      const text = range ? range.toString() : '未知文本'
+      console.log('选中的文本内容:', text)
+
+      // --- 【临时测试逻辑】 ---
+      // 为了验证功能，我们先做一个“自动高亮”：
+      // 只要选中，就自动加一个黄色高亮并存入数据库
+      // 等验证成功了，我们再把这里改成“弹出菜单”
+      
+      const newNote: Annotation = {
+        id: crypto.randomUUID(), // 需要确保环境支持，或者用 Date.now().toString()
+        cfi: cfiRange,
+        text: text,
+        color: '#ffeb3b', // 默认黄
+        comment: '',
+        chapterTitle: '未知章节', // 暂时写死，后续优化
+        createdAt: Date.now()
+      }
+
+      addAnnotation(newNote)
+
+      // 选中后，清除浏览器的蓝色原生选中状态，体验更好
+      if (contents && contents.window) {
+        contents.window.getSelection().removeAllRanges()
+      }
+    })
+  }
+
+  // 监听 bookId 变化，自动加载
+  watch(currentBookId, (newId) => {
+    if (newId) {
+      loadAnnotations()
+    } else {
+      annotations.value = []
+    }
+  })
 
   return {
     annotations,
-    addAnnotation,
+    addAnnotation,     // 导出给外部调用 (比如选中菜单)
     removeAnnotation,
-    registerHooks,
     updateAnnotation,
-    restoreHighlights
+    registerHooks,
+    loadAnnotations    // 也可以手动调用
   }
 }

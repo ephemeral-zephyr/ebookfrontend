@@ -24,7 +24,8 @@ export function useReader() {
   const search = useReaderSearch(() => core.book.value as any)
   const notes = useReaderAnnotations(
     () => core.book.value as any, 
-    () => core.rendition.value
+    () => core.rendition.value,
+    currentBookId
   )
 
   const init = async (el: string, id: number, urlOrData: string | ArrayBuffer) => {
