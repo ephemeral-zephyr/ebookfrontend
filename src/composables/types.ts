@@ -36,4 +36,5 @@ export interface Annotation {
   chapterTitle: string
 }
 
-
+// 定义字体选项的类型
+export type FontFamilyVal = 'default' | 'hei' | 'kai' | 'song'

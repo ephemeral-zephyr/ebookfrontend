@@ -1,8 +1,6 @@
 import { ref, watch } from 'vue'
 import type { Rendition } from 'epubjs'
-
-// 定义字体选项的类型
-export type FontFamilyVal = 'default' | 'hei' | 'kai' | 'song'
+import type { FontFamilyVal } from '@/composables/types'
 
 export function useReaderFont(getRendition: () => Rendition | null) {
   // 1. 修改默认值类型

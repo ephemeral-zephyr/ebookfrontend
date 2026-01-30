@@ -5,7 +5,7 @@ import SidebarColor from '@/components/Reader/SidebarColor.vue'
 import SidebarFont from '@/components/Reader/SidebarFont.vue'
 import SidebarNotes from '@/components/Reader/SidebarNotes.vue'
 import SidebarSearch from '@/components/Reader/SidebarSearch.vue'
-import type { TocItem as TocItemType, Annotation } from '@/composables/types'
+import type { TocItem as TocItemType, Annotation,FontFamilyVal } from '@/composables/types'
 import type { SearchResult } from '@/composables/useReaderSearch'
 
 const props = defineProps<{
@@ -14,7 +14,7 @@ const props = defineProps<{
   currentTab: string
   theme: 'light' | 'sepia' | 'dark'
   fontSize: number
-  fontFamily: string
+  fontFamily: FontFamilyVal // 使用精确类型
   lineHeight: number
   fontWeight: number
   viewMode: 'single' | 'double'
@@ -31,10 +31,10 @@ const emit = defineEmits<{
   (e: 'update:theme', val: 'light' | 'sepia' | 'dark'): void
   (e: 'update:fontWeight', val: number): void
   (e: 'update:viewMode', val: 'single' | 'double'): void
-  (e: 'update:fontFamily', val: string): void
   (e: 'removeAnnotation', id: string): void
   (e: 'updateAnnotation', id: string, payload: Partial<Annotation>): void
   (e: 'search', q: string): void
+  (e: 'update:fontFamily', val: FontFamilyVal): void
 }>()
 
 const panelTitle = computed(() => {
@@ -44,6 +44,12 @@ const panelTitle = computed(() => {
   if (props.currentTab === 'search') return '全文搜索'
   return '书架与目录' // 修改标题
 })
+
+// 【新增】专门处理字体更新的中转函数
+const onUpdateFontFamily = (val: string) => {
+  // 这里使用 'as' 进行类型断言，解决类型不匹配报错
+  emit('update:fontFamily', val as FontFamilyVal)
+}
 </script>
 
 <template>
@@ -118,7 +124,7 @@ const panelTitle = computed(() => {
       @update:lineHeight="emit('update:lineHeight', $event)"
       @update:fontWeight="emit('update:fontWeight', $event)"
       @update:viewMode="emit('update:viewMode', $event)"
-      @update:fontFamily="emit('update:fontFamily', $event)"
+      @update:fontFamily="onUpdateFontFamily"
     />
 
     <SidebarNotes 

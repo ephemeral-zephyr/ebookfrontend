@@ -3,7 +3,7 @@ import ePub, { Book, Rendition } from 'epubjs'
 import type { TocItem, EpubLocation } from './types'
 import { debounce } from 'lodash-es' 
 
-export function useEpubCore(bookUrl: string) {
+export function useEpubCore() {
   const book = ref<Book | null>(null)
   const rendition = ref<any>(null)
   const toc = ref<TocItem[]>([])
@@ -47,10 +47,20 @@ export function useEpubCore(bookUrl: string) {
     }
   }
 
-  const initBook = async (el: string) => {
-    book.value = ePub(bookUrl)
+  const initBook = async (el: string, url: string) => {
+    if (book.value) {
+      book.value.destroy()
+      book.value = null
+    }
+    // 重置状态
+    toc.value = []
+    locationsReady.value = false
+    activeHref.value = ''
+    book.value = ePub(url)
     await book.value.ready
     //await book.value.locations.generate(160)
+    // 安全检查：书加载失败则退出
+    if (!book.value) return
 
     toc.value = book.value.navigation.toc as TocItem[]
 
@@ -67,7 +77,7 @@ export function useEpubCore(bookUrl: string) {
 
 
     // --- 【新增】核心代码：深入 Iframe 绑定事件 ---
-    // 'content' hook 会在每一章节渲染完成后触发
+    // 'content' hook 会在每一章节渲染完成后触发滚轮事件
     rendition.value.hooks.content.register((contents: any) => {
       const doc = contents.document
       const body = contents.document.body

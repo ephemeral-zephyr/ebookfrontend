@@ -1,168 +1,204 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useReader } from '@/composables/useReader'
 
+// 组件引入
 import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
-import EpubViewer from '@/components/Reader/EpubViewer.vue'
-
-const route = useRoute()
-const bookId = Number(route.params.id) || 1 // 2. 获取 ID，默认也是 1
-
-const reader = useReader({
-  bookId: bookId, 
-  // 暂时所有ID都指向这本 demo 书
-  // 未来这里会变成: bookUrl: `/api/books/${bookId}/file`
-  bookUrl: '/books/demo.epub' 
-})
+import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' // 新组件
 
 // --- 状态管理 ---
-// 默认显示目录 ('toc')
-const activeTab = ref('toc') 
+// 定义视图模式：将来可以加 'settings', 'profile' 等
+type ViewMode = 'shelf' | 'reader' 
+const viewMode = ref<ViewMode>('shelf')
 
-// --- 键盘事件 ---
-const onKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'ArrowRight') reader.next()
-  if (e.key === 'ArrowLeft') reader.prev()
-  if (e.code === 'Space') {
-    e.preventDefault()
-    reader.next()
-  }
-}
+// 初始化 reader 逻辑 (现在不传参)
+const reader = useReader()
 
-// --- 拖动逻辑 ---
-const sidebarWidth = ref(280)
+// 侧边栏宽度拖拽逻辑 (保持不变)
+const sidebarWidth = ref(300)
 const isResizing = ref(false)
-
+const startX = ref(0)
+const startWidth = ref(0)
 const startResize = (e: MouseEvent) => {
   isResizing.value = true
-  const startX = e.clientX
-  const startWidth = sidebarWidth.value
-  const doResize = (moveEvent: MouseEvent) => {
-    const newWidth = startWidth + (moveEvent.clientX - startX)
-    if (newWidth > 70 && newWidth < window.innerWidth / 2) {
-      sidebarWidth.value = newWidth
-    }
-  }
-  const stopResize = () => {
-    isResizing.value = false
-    document.removeEventListener('mousemove', doResize)
-    document.removeEventListener('mouseup', stopResize)
-    document.body.style.userSelect = ''
-    document.body.style.cursor = ''
-  }
-  document.addEventListener('mousemove', doResize)
+  startX.value = e.clientX
+  startWidth.value = sidebarWidth.value
+  document.addEventListener('mousemove', handleMouseMove)
   document.addEventListener('mouseup', stopResize)
-  document.body.style.userSelect = 'none'
   document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+}
+const handleMouseMove = (e: MouseEvent) => {
+  if (!isResizing.value) return
+  const diff = e.clientX - startX.value
+  const newWidth = startWidth.value + diff
+  if (newWidth > 200 && newWidth < 600) sidebarWidth.value = newWidth
+}
+const stopResize = () => {
+  isResizing.value = false
+  document.removeEventListener('mousemove', handleMouseMove)
+  document.removeEventListener('mouseup', stopResize)
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+  reader.resize()
 }
 
-onMounted(() => {
-  reader.init('viewer') 
-  window.addEventListener('keydown', onKeydown)
-})
+// Sidebar Tab 状态
+const activeTab = ref('toc')
 
+// --- 核心交互逻辑 ---
+
+// 从书架打开书籍
+const onOpenBook = async (book: { id: number, url: string }) => {
+  // 1. 切换视图
+  viewMode.value = 'reader'
+  
+  // 2. 等待 DOM 更新 (确保 #viewer 元素存在)
+  await nextTick()
+  
+  // 3. 初始化阅读器
+  // 这里传入书籍的 ID 和 URL
+  await reader.init('viewer', book.id, book.url)
+}
+
+// 监听窗口大小变化
+onMounted(() => {
+  window.addEventListener('resize', reader.resize)
+  // 可以在这里判断路由，如果 URL 带了 id，直接进阅读模式 (可选)
+})
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', reader.resize)
 })
 </script>
 
 <template>
   <div class="reader-layout" :class="{ 'resizing': isResizing }">
     
-    <SidebarIcons 
-      class="layout-icons" 
-      :activeTab="activeTab"
-      @update:activeTab="activeTab = $event"
-    />
+    <div class="layout-icons">
+      <SidebarIcons 
+        :activeTab="activeTab" 
+        @update:activeTab="val => activeTab = val" 
+      />
+      <div class="bottom-actions">
+        <div 
+          class="icon-btn" 
+          title="回到书架" 
+          @click="viewMode = 'shelf'"
+          :class="{ active: viewMode === 'shelf' }"
+        >
+          📚
+        </div>
+      </div>
+    </div>
 
     <SidebarToc 
       class="layout-sidebar"
       :style="{ flexBasis: sidebarWidth + 'px' }"
-      :currentTab="activeTab" 
-
+      
+      :currentTab="activeTab"
       :toc="reader.toc.value"
       :activeHref="reader.activeHref.value"
-
+      
+      :theme="reader.theme.value"
+      :fontSize="reader.fontSize.value"
+      :fontFamily="reader.fontFamily.value"
+      :lineHeight="reader.lineHeight.value"
+      :fontWeight="reader.fontWeight.value"
+      :viewMode="reader.viewMode.value"
+      
+      :annotations="reader.annotations.value"
       :searchResults="reader.searchResults.value"
       :isSearching="reader.isSearching.value"
-      @search="reader.doSearch"
-
-      :annotations="reader.annotations.value"
-      @removeAnnotation="reader.removeAnnotation"
-      @updateAnnotation="reader.updateAnnotation"
       
-      v-model:theme="reader.theme.value"
-      v-model:fontSize="reader.fontSize.value"
-      v-model:lineHeight="reader.lineHeight.value"
-      v-model:fontWeight="reader.fontWeight.value"
-      v-model:viewMode="reader.viewMode.value"
-      v-model:fontFamily="reader.fontFamily.value"
+      @update:theme="reader.theme.value = $event"
+      @update:fontSize="reader.fontSize.value = $event"
+      @update:lineHeight="reader.lineHeight.value = $event"
+      @update:fontWeight="reader.fontWeight.value = $event"
+      @update:viewMode="reader.viewMode.value = $event"
+      @update:fontFamily="reader.fontFamily.value = $event"
       
       @select="reader.goTo"
+      @removeAnnotation="reader.removeAnnotation"
+      @updateAnnotation="reader.updateAnnotation"
+      @search="reader.doSearch"
     />
 
-    <div class="resizer" @mousedown="startResize"></div>
+    <div class="resize-handle" @mousedown="startResize"></div>
 
-    <EpubViewer 
-      class="layout-viewer"
-      :title="'弱传播.epub'" 
-      :activeHref="reader.activeHref.value"
-      :progress="reader.progress.value"
-      :locationsReady="reader.locationsReady.value"
-      @prev="reader.prev"
-      @next="reader.next"
-      @resize="reader.resize"
-    />
-    
-    <div v-if="isResizing" class="iframe-shield"></div>
+    <div class="layout-content">
+      
+      <Bookshelf 
+        v-if="viewMode === 'shelf'" 
+        @open-book="onOpenBook" 
+      />
+
+      <div 
+        v-else-if="viewMode === 'reader'" 
+        id="viewer" 
+        class="epub-viewer"
+      ></div>
+
+      </div>
   </div>
 </template>
 
 <style scoped>
+/* 整体布局 */
 .reader-layout {
-  position: fixed; 
-  top: 0; left: 0; z-index: 999;
-  display: flex; width: 100vw; height: 100vh;
-  overflow: hidden; background-color: #f7f7f7;
+  display: flex;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  background: #fff;
 }
 
 .layout-icons {
-  flex: 0 0 60px; 
+  flex: 0 0 50px;
+  border-right: 1px solid #eee;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between; /* 让底部按钮沉底 */
 }
 
-/* 侧边栏通用样式 */
+/* 底部按钮样式 */
+.bottom-actions { padding-bottom: 16px; display: flex; justify-content: center; }
+.icon-btn { 
+  width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; 
+  cursor: pointer; font-size: 20px; border-radius: 8px; transition: background 0.2s; 
+}
+.icon-btn:hover { background: #f5f5f5; }
+.icon-btn.active { background: #e6f7ff; }
+
 .layout-sidebar {
-  flex-grow: 0;
+  /* 宽度由 style 绑定控制 */
   flex-shrink: 0;
-  position: relative;
-  min-width: 0;
-  overflow: hidden; /* 关键：防止宽度缩小时内容撑开 */
+  z-index: 1;
 }
 
-/* 拖动条 */
-.resizer {
-  width: 0px; 
-  background: #e0e0e0; 
+.resize-handle {
+  width: 5px;
   cursor: col-resize;
-  z-index: 100;
-  position: relative; 
+  background: transparent;
+  z-index: 10;
   transition: background 0.2s;
 }
-.resizer::after {
-  content: ''; position: absolute; top: 0; bottom: 0; left: -4px; right: -4px; z-index: 10; cursor: col-resize;
-}
-.resizer:hover, .reader-layout.resizing .resizer {
-  background: #1677ff; 
+.resize-handle:hover, .reader-layout.resizing .resize-handle {
+  background: #1677ff;
 }
 
-.layout-viewer {
-  flex: 1; 
-  min-width: 0; 
+.layout-content {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+  /* 这里的背景色可以跟随主题变，如果需要的话 */
 }
 
-.iframe-shield {
-  position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 9999; cursor: col-resize; background: transparent;
+/* 书架和阅读器都铺满内容区 */
+.epub-viewer {
+  width: 100%;
+  height: 100%;
 }
 </style>

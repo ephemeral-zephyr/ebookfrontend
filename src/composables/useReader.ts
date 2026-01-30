@@ -1,4 +1,5 @@
 import { Book } from 'epubjs'
+import { ref } from 'vue' // 引入 ref
 import { useEpubCore } from './useEpubCore'
 import { useReaderProgress } from './useReaderProgress'
 import { useReaderColor } from './useReaderColor'
@@ -6,14 +7,12 @@ import { useReaderFont } from './useReaderFont'
 import { useReaderSearch } from './useReaderSearch'
 import { useReaderAnnotations } from './useReaderAnnotations'
 
-export function useReader(options: {
-  bookId: number
-  bookUrl: string
-}) {
-  const core = useEpubCore(options.bookUrl)
-  
+
+export function useReader() {
+  const core = useEpubCore()
+  const currentBookId = ref<number>(0)
   const progressHelper = useReaderProgress(
-    options.bookId, 
+    1, // 初始传 0，init 时会更新
     core.book as any,
     core.locationsReady
   )
@@ -30,9 +29,9 @@ export function useReader(options: {
     () => core.rendition.value
   )
 
-  const init = async (el: string) => {
+  const init = async (el: string, id: number, url: string) => {
 
-    await core.initBook(el)
+    await core.initBook(el,url)
     const lastCfi = await progressHelper.loadProgress()
     await core.rendition.value?.display(lastCfi || undefined)
     

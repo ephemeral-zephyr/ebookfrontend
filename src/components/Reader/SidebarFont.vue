@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, h, watch } from 'vue'
+import type { FontFamilyVal } from '@/composables/types'
 
 // 1. 修改 Props 定义为普通类型 (接收数值)
 const props = defineProps<{
   fontSize: number
-  fontFamily: string
+  fontFamily: FontFamilyVal
   lineHeight: number
   fontWeight: number
   viewMode: 'single' | 'double'
@@ -16,7 +17,7 @@ const emit = defineEmits<{
   (e: 'update:lineHeight', val: number): void
   (e: 'update:fontWeight', val: number): void
   (e: 'update:viewMode', val: 'single' | 'double'): void
-  (e: 'update:fontFamily', val: string): void
+  (e: 'update:fontFamily', val: FontFamilyVal): void
 }>()
 
 const activeScope = ref<'book' | 'global'>('book')
@@ -100,7 +101,7 @@ const onSelectView = (e: Event) => {
 // 4. 字体选择逻辑：直接转发事件
 const onSelectFont = (e: Event) => {
   const target = e.target as HTMLSelectElement
-  emit('update:fontFamily', target.value)
+  emit('update:fontFamily', target.value as FontFamilyVal)
 }
 
 // --- 图标定义 (保持不变) ---
