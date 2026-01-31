@@ -2,8 +2,42 @@
 import axios from 'axios'
 
 const http = axios.create({
-  baseURL: 'http://localhost:8080',
+  baseURL: 'http://localhost:8080', 
   timeout: 10000
 })
+
+http.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  (error) => Promise.reject(error)
+)
+
+http.interceptors.response.use(
+  (response) => {
+    // 【修改核心】：适配后端的 Result<T> 结构
+    const res = response.data
+    
+    // 如果后端返回 code 0，说明业务失败（比如密码错误），手动抛出错误进入 catch
+    if (res.code === 0) {
+      // 抛出一个带 message 的错误对象
+      return Promise.reject(new Error(res.msg || '操作失败'))
+    }
+    
+    // 如果成功 (code 1)，返回整个 body，方便组件里获取 data
+    return res 
+  },
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      localStorage.removeItem('token')
+      window.location.href = '/login'
+    }
+    return Promise.reject(error)
+  }
+)
 
 export default http

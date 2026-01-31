@@ -8,44 +8,58 @@ export interface BookDB {
   cover: string | Blob;
   data: Blob;
   addTime: number;
-  progress?: number; // 这个字段仅用于书架显示，实时进度存 progress 表
+  progress?: number; 
 }
 
-// 【新增】进度表接口
 export interface ProgressDB {
-  bookId: number;    // 主键 (也就是书籍 ID)
-  cfi: string;       // 阅读位置 CFI
-  percentage: number;// 百分比 (0-1)
-  updatedAt: number; // 更新时间
+  bookId: number;    
+  cfi: string;       
+  percentage: number;
+  updatedAt: number; 
 }
 
-// 【新增】标注表接口
 export interface AnnotationDB {
-  id: string;        // UUID
-  bookId: number;    // 外键：属于哪本书
-  cfi: string;       // 范围 CFI
-  text: string;      // 选中的文字
-  color: string;     // 颜色
-  comment?: string;  // 笔记
+  id: string;        
+  bookId: number;    
+  cfi: string;       
+  text: string;      
+  color: string;     
+  comment?: string;  
   chapterTitle: string; 
   createdAt: number;
 }
 
+// 【新增】设置表接口
+export interface SettingsDB {
+  id: number; // 固定为 1
+  theme?: 'light' | 'sepia' | 'dark';
+  fontFamily?: string;
+  fontSize?: number;
+  lineHeight?: number;
+  fontWeight?: number;
+  viewMode?: 'single' | 'double';
+}
+
 export class MyDatabase extends Dexie {
   books!: Table<BookDB>;
-  progress!: Table<ProgressDB>;       // 新增
-  annotations!: Table<AnnotationDB>;  // 新增
+  progress!: Table<ProgressDB>;
+  annotations!: Table<AnnotationDB>;
+  settings!: Table<SettingsDB>; // 新增表
 
   constructor() {
     super('MyEbookReaderDB');
     
-    // 【修改点】：定义新表结构
-    // progress: bookId 是主键
-    // annotations: id 是主键，bookId 建索引方便查询
+    // 【修改】：在 version(1) 中直接加入 settings 表
     this.version(1).stores({
       books: '++id, title, author, addTime',
       progress: 'bookId, updatedAt',
-      annotations: 'id, bookId, createdAt'
+      annotations: 'id, bookId, createdAt',
+      settings: 'id' // 只需主键
+    });
+
+    // 【新增】：初始化时自动插入一条默认设置
+    this.on('populate', () => {
+      this.settings.add({ id: 1 });
     });
   }
 }
