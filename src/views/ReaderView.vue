@@ -59,7 +59,7 @@ const onOpenBook = async (book: { id: number, url: string | ArrayBuffer }) => {
   await nextTick()
   
   // 3. 初始化阅读器
-  // 这里传入书籍的 ID和URL
+  // 这里传入书籍的 ID 和 URL
   await reader.init('viewer', book.id, book.url)
 }
 
