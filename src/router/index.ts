@@ -13,6 +13,13 @@ const router = createRouter({
       meta: { requiresAuth: true } // 2. 标记需要登录
     },
     {
+      // :id 表示这是一个动态参数，比如 /reader/1, /reader/5
+      // ? 表示 id 是可选的，这样 /reader 也可以匹配（虽然我们逻辑主要靠 / 和 /reader/:id）
+      path: '/reader/:id?', 
+      name: 'reader',
+      component: ReaderView
+    },
+    {
       path: '/login',
       name: 'login',
       component: Login

@@ -9,6 +9,8 @@ export interface BookDB {
   data: Blob;
   addTime: number;
   progress?: number; 
+  cloudId?: number; // 【新增】必须加上这一行，告诉 TS 这个字段是可选的
+  md5?: string;     // (可选) 如果你以后想做MD5匹配，也可以先加上
 }
 
 export interface ProgressDB {

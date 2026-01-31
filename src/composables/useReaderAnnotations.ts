@@ -1,8 +1,13 @@
-// src/composables/useReaderAnnotations.ts
 import { ref, type Ref, watch } from 'vue'
 import type { Book, Rendition } from 'epubjs'
 import type { Annotation } from './types'
-import { db } from '@/db' 
+import { db } from '@/db'
+import { useUserStore } from '@/stores/user' // 1. 引入用户 Store
+import { 
+  getAnnotationsFromCloud, 
+  saveAnnotationToCloud, 
+  deleteAnnotationFromCloud 
+} from '@/api/reader' // 2. 引入 API
 
 export function useReaderAnnotations(
   getBook: () => Book | null,
@@ -10,6 +15,8 @@ export function useReaderAnnotations(
   currentBookId: Ref<number> 
 ) {
   const annotations = ref<Annotation[]>([])
+  const userStore = useUserStore() // 获取当前用户状态
+  
   const menuState = ref({
     visible: false,
     x: 0,
@@ -20,18 +27,48 @@ export function useReaderAnnotations(
     currentId: '' as string | undefined
   })
 
-  // 1. 加载并渲染
+  // ---------------------------------------------------------
+  // 1. 加载逻辑：本地 + 云端合并
+  // ---------------------------------------------------------
   const loadAnnotations = async () => {
-    // 双重检查：必须有书ID，且 Rendition 必须已经初始化
     const rendition = getRendition()
-    if (!currentBookId.value || !rendition) {
-      // console.log('等待 Rendition 初始化...') 
-      return 
-    }
+    if (!currentBookId.value || !rendition) return 
+    // 【调试日志 1】打印当前书籍 ID
+    console.log('📚 [调试] 当前书籍 ID:', currentBookId.value)
 
     try {
-      const list = await db.annotations.where('bookId').equals(currentBookId.value).toArray()
+      // A. 先加载本地 (保证速度)
+      let list = await db.annotations.where('bookId').equals(currentBookId.value).toArray()
+      console.log('🏠 [调试] 本地缓存标注数量:', list.length)
+      // B. 如果登录了，去云端拉取最新数据
+      if (userStore.token) {
+        try {
+          console.log('☁️ [调试] 正在向云端请求标注, bookId=', currentBookId.value)
+          const res: any = await getAnnotationsFromCloud(currentBookId.value)
+          // 【调试日志 2】打印云端返回的数据
+          console.log('☁️ [调试] 云端返回结果:', res)
+          const cloudList = res.data || []
+          console.log('☁️ [调试] 云端标注数量:', cloudList.length)
+          
+          if (cloudList.length > 0) {
+            // 简单策略：以云端为准，覆盖本地 (或者你可以写更复杂的合并逻辑)
+            // 1. 清空本地该书的旧标注
+            await db.annotations.where('bookId').equals(currentBookId.value).delete()
+            
+            // 2. 将云端数据写入本地
+            // 注意：后端字段如果和前端完全一致直接 bulkAdd，如果不一致需要 map 一下
+            // 假设你后端的 UserBookAnnotation 字段和前端 Annotation 接口一致
+            await db.annotations.bulkAdd(cloudList)
+            
+            // 3. 更新内存列表
+            list = cloudList
+          }
+        } catch (e) {
+          console.warn('云端标注同步失败，使用本地缓存', e)
+        }
+      }
       
+      // C. 渲染
       annotations.value = list.map(item => ({
         ...item,
         color: item.color || '#ffeb3b' 
@@ -39,22 +76,24 @@ export function useReaderAnnotations(
       
       applyAnnotationsToRendition()
       
-      // console.log('标注加载成功，数量:', list.length)
     } catch (e) {
       console.error('加载标注失败', e)
     }
   }
 
-  // 2. 渲染核心逻辑
+  // 渲染到 EPUB.js (保持不变)
   const applyAnnotationsToRendition = () => {
     const rendition = getRendition()
     if (!rendition) return
 
-    // 可以在这里加个日志，看看到底有没有执行
-    // console.log('正在渲染标注到页面...', annotations.value)
+    // 先清除所有高亮，防止重复
+    // 这里的 clean 可能会报错，如果 epubjs 版本不支持，可以忽略
+    try {
+      // @ts-ignore
+      rendition.annotations.remove(undefined, 'highlight') 
+    } catch(e) {}
 
     annotations.value.forEach(note => {
-      // 这里的 add 会自动去重，或者 epub.js 会处理
       rendition.annotations.add('highlight', note.cfi, {}, () => {}, 'hl-class', {
         fill: note.color,
         'fill-opacity': '0.3',
@@ -63,10 +102,14 @@ export function useReaderAnnotations(
     })
   }
 
-  // 3. 添加 (UI + DB)
+  // ---------------------------------------------------------
+  // 2. 新增逻辑：本地 + 云端
+  // ---------------------------------------------------------
   const addAnnotation = async (note: Annotation) => {
+    // A. 内存更新
     annotations.value.push(note)
     
+    // B. 渲染更新
     const rendition = getRendition()
     rendition?.annotations.add('highlight', note.cfi, {}, () => {}, 'hl-class', {
         fill: note.color,
@@ -74,8 +117,9 @@ export function useReaderAnnotations(
         'mix-blend-mode': 'multiply'
     })
 
+    // C. 数据库更新
     if (currentBookId.value) {
-      await db.annotations.add({
+      const noteDB = {
         id: note.id,
         bookId: currentBookId.value,
         cfi: note.cfi,
@@ -84,11 +128,20 @@ export function useReaderAnnotations(
         comment: note.comment,
         chapterTitle: note.chapterTitle,
         createdAt: note.createdAt
-      })
+      }
+
+      await db.annotations.add(noteDB)
+
+      // D. 云端同步
+      if (userStore.token) {
+        saveAnnotationToCloud(noteDB).catch(e => console.error('云端保存失败', e))
+      }
     }
   }
 
-  // 4. 删除
+  // ---------------------------------------------------------
+  // 3. 删除逻辑：本地 + 云端
+  // ---------------------------------------------------------
   const removeAnnotation = async (id: string) => {
     const target = annotations.value.find(a => a.id === id)
     if (!target) return
@@ -99,22 +152,61 @@ export function useReaderAnnotations(
     rendition?.annotations.remove(target.cfi, 'highlight')
 
     await db.annotations.delete(id)
+
+    // 云端同步
+    if (userStore.token) {
+      deleteAnnotationFromCloud(id).catch(e => console.error('云端删除失败', e))
+    }
   }
   
-  // 更新
+  // ---------------------------------------------------------
+  // 4. 更新逻辑 (修改笔记/颜色)：本地 + 云端
+  // ---------------------------------------------------------
   const updateAnnotation = async (id: string, payload: Partial<Annotation>) => {
     const idx = annotations.value.findIndex(a => a.id === id)
     if (idx === -1) return
     
-    annotations.value[idx] = { ...annotations.value[idx], ...payload }
+    // 合并新数据
+    const updatedNote = { ...annotations.value[idx], ...payload }
+    annotations.value[idx] = updatedNote
+
+    // 更新 DB
     await db.annotations.update(id, payload)
+
+    // 重新渲染高亮颜色 (如果是改颜色)
+    if (payload.color) {
+        const rendition = getRendition()
+        rendition?.annotations.remove(updatedNote.cfi, 'highlight')
+        rendition?.annotations.add('highlight', updatedNote.cfi, {}, () => {}, 'hl-class', {
+            fill: updatedNote.color, 'fill-opacity': '0.3', 'mix-blend-mode': 'multiply'
+        })
+    }
+
+    // 云端同步 (复用 save 接口，后端 JPA 的 save 既是新增也是更新)
+    if (userStore.token) {
+        // 需要构造完整的对象发给后端，因为只发 partial 可能导致后端其他字段置空
+        // 所以我们用 updatedNote 构造
+        const noteDB = {
+            id: updatedNote.id,
+            bookId: currentBookId.value,
+            cfi: updatedNote.cfi,
+            text: updatedNote.text,
+            color: updatedNote.color,
+            comment: updatedNote.comment,
+            chapterTitle: updatedNote.chapterTitle,
+            createdAt: updatedNote.createdAt
+        }
+        saveAnnotationToCloud(noteDB).catch(e => console.error('云端更新失败', e))
+    }
   }
 
+  // ---------------------------------------------------------
+  // 事件注册逻辑 (基本保持不变)
+  // ---------------------------------------------------------
   const registerHooks = () => {
     const rendition = getRendition()
     if (!rendition) return
 
-    // 确保样式注入
     rendition.hooks.content.register((contents: any) => {
       const doc = contents.document
       const style = doc.createElement('style')
@@ -122,11 +214,11 @@ export function useReaderAnnotations(
       doc.head.appendChild(style)
     })
     
-    // 【修复】：监听页面渲染完成事件 (Relocated)，重新确保标注存在
-    // 很多时候跳转章节会导致 View 重建，手动补一次更保险
-    //这段代码会使页面重复渲染，颜色越来越深，所以注释掉了
+    //这段代码会使标注一直在不停的加厚，删除
     // rendition.on('relocated', () => {
-    //   //applyAnnotationsToRendition()
+    //   setTimeout(() => {
+    //     applyAnnotationsToRendition()
+    //   }, 100)
     //   menuState.value.visible = false
     //   ignoreNextClick = false
     // })
@@ -206,26 +298,24 @@ export function useReaderAnnotations(
     iframe?.contentWindow?.getSelection()?.removeAllRanges()
   }
 
-  // 【核心修复】：同时监听 ID 和 Rendition 的状态
-  // 只有当 ID 存在 且 Rendition 已经由 useEpubCore 创建完毕时，才去加载
+  // 监听初始化
   watch([currentBookId, getRendition], ([newId, newRendition]) => {
     if (newId && newRendition) {
       loadAnnotations()
     } else {
-      // 没书的时候清空
       if (!newId) annotations.value = []
     }
   }, { immediate: true })
 
-  const copyText = async () => { /* 保持原样 */ }
-  const getChapterTitle = (cfi: string): string => { /* 保持原样 */ return '章节' }
-  const deleteCurrentSelection = async () => { /* 保持原样 */
+  const copyText = async () => { /* ... */ }
+  const getChapterTitle = (cfi: string): string => { return '章节' }
+  const deleteCurrentSelection = async () => { 
      if (menuState.value.currentId) {
       await removeAnnotation(menuState.value.currentId)
       menuState.value.visible = false
     }
   }
-  const editCurrentNote = async () => { /* 保持原样 */
+  const editCurrentNote = async () => { 
     if (!menuState.value.currentId) return
     const target = annotations.value.find(a => a.id === menuState.value.currentId)
     if (!target) return

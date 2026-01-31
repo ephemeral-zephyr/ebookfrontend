@@ -13,6 +13,8 @@ export function useEpubCore() {
   const metadata = ref<any>(null)
 
   const resize = () => {
+    // 【新增】安全判断：如果 rendition 还没初始化，或者已经被销毁，直接返回，不报错
+    if (!rendition.value) return
     if (rendition.value) {
       const viewerEl = document.getElementById('viewer')
       

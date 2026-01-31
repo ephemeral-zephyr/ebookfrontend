@@ -1,10 +1,13 @@
-// src/composables/useReaderColor.ts
 import { ref, watch, onMounted } from 'vue'
 import type { Rendition } from 'epubjs'
 import { db } from '@/db'
+import { useUserStore } from '@/stores/user'
+import { saveSettingsToCloud, getSettingsFromCloud } from '@/api/reader'
 
 export function useReaderColor(getRendition: () => Rendition | null) {
   const theme = ref<'light' | 'sepia' | 'dark'>('light')
+  const userStore = useUserStore()
+  let syncTimer: any = null
 
   const THEME_LIST = {
     light: { body: { color: '#000 !important', background: '#fff !important' } },
@@ -14,23 +17,51 @@ export function useReaderColor(getRendition: () => Rendition | null) {
 
   let isThemesRegistered = false
 
-  // 【新增】加载逻辑
+  // 1. 加载
   const loadSettings = async () => {
     try {
+      // A. 本地
       let setting = await db.settings.get(1)
       if (!setting) {
         await db.settings.add({ id: 1 })
         setting = { id: 1 }
       }
-      if (setting.theme) theme.value = setting.theme
+
+      // B. 云端 (利用 Font 那边可能已经拉取过一次，这里其实可以复用，但再拉一次也无妨，或者依靠本地已经被更新)
+      if (userStore.token) {
+         try {
+           const res: any = await getSettingsFromCloud()
+           if (res.data && res.data.theme) {
+             setting.theme = res.data.theme
+             await db.settings.update(1, { theme: res.data.theme })
+           }
+         } catch(e) { console.warn(e) }
+      }
+
+      if (setting && setting.theme) {
+        theme.value = setting.theme
+      }
     } catch (e) {
       console.error('加载主题失败', e)
     }
   }
 
-  // 【新增】保存逻辑
-  const saveSettings = () => {
-    db.settings.update(1, { theme: theme.value })
+  // 2. 保存
+  const saveSettings = async () => {
+    // A. 存本地
+    await db.settings.update(1, { theme: theme.value })
+    
+    // B. 存云端
+    if (userStore.token) {
+      if (syncTimer) clearTimeout(syncTimer)
+      syncTimer = setTimeout(async () => {
+        const fullSettings = await db.settings.get(1)
+        if (fullSettings) {
+           const { id, ...payload } = fullSettings
+           saveSettingsToCloud(payload).catch(e => console.error(e))
+        }
+      }, 1000)
+    }
   }
 
   const apply = () => {

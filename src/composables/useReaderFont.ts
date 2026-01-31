@@ -1,8 +1,9 @@
-// src/composables/useReaderFont.ts
 import { ref, watch, onMounted } from 'vue'
 import type { Rendition } from 'epubjs'
 import type { FontFamilyVal } from '@/composables/types'
-import { db } from '@/db' 
+import { db } from '@/db'
+import { useUserStore } from '@/stores/user'
+import { saveSettingsToCloud, getSettingsFromCloud } from '@/api/reader'
 
 export function useReaderFont(getRendition: () => Rendition | null) {
   const fontFamily = ref<FontFamilyVal>('default')
@@ -10,8 +11,10 @@ export function useReaderFont(getRendition: () => Rendition | null) {
   const lineHeight = ref(1.6)
   const fontWeight = ref(400)
   const viewMode = ref<'single' | 'double'>('double')
-
+  
+  const userStore = useUserStore()
   let isHookRegistered = false
+  let syncTimer: any = null
 
   const fontMap: Record<string, string> = {
     default: '',
@@ -20,35 +23,70 @@ export function useReaderFont(getRendition: () => Rendition | null) {
     kai: '"KaiTi", "STKaiti", serif'
   }
 
-  // 【新增】加载逻辑
+  // 1. 加载设置 (本地 -> 云端)
   const loadSettings = async () => {
     try {
+      // A. 本地
       let setting = await db.settings.get(1)
-      // 如果没有设置（可能是老用户），创建默认值
       if (!setting) {
         await db.settings.add({ id: 1 })
         setting = { id: 1 }
       }
-      
-      if (setting.fontFamily) fontFamily.value = setting.fontFamily as FontFamilyVal
-      if (setting.fontSize) fontSize.value = setting.fontSize
-      if (setting.lineHeight) lineHeight.value = setting.lineHeight
-      if (setting.fontWeight) fontWeight.value = setting.fontWeight
-      if (setting.viewMode) viewMode.value = setting.viewMode
+
+      // B. 云端 (如果已登录)
+      if (userStore.token) {
+        try {
+          const res: any = await getSettingsFromCloud()
+          const cloudData = res.data
+          // 如果云端有数据（比如 fontSize 不为空），就覆盖本地
+          if (cloudData && Object.keys(cloudData).length > 1) {
+             // 合并数据
+             setting = { ...setting, ...cloudData }
+             // 存回本地
+             await db.settings.update(1, cloudData)
+          }
+        } catch (e) {
+          console.warn('云端设置同步失败', e)
+        }
+      }
+
+      // 应用到内存变量
+      if (setting) {
+        if (setting.fontFamily) fontFamily.value = setting.fontFamily as FontFamilyVal
+        if (setting.fontSize) fontSize.value = setting.fontSize
+        if (setting.lineHeight) lineHeight.value = setting.lineHeight
+        if (setting.fontWeight) fontWeight.value = setting.fontWeight
+        if (setting.viewMode) viewMode.value = setting.viewMode
+      }
     } catch (e) {
       console.error('加载排版失败', e)
     }
   }
 
-  // 【新增】保存逻辑
-  const saveSettings = () => {
-    db.settings.update(1, {
+  // 2. 保存设置 (本地 + 云端)
+  const saveSettings = async () => {
+    // A. 存本地
+    await db.settings.update(1, {
       fontFamily: fontFamily.value,
       fontSize: fontSize.value,
       lineHeight: lineHeight.value,
       fontWeight: fontWeight.value,
       viewMode: viewMode.value
-    }).catch(e => console.warn('保存排版失败', e))
+    })
+
+    // B. 存云端 (防抖)
+    if (userStore.token) {
+      if (syncTimer) clearTimeout(syncTimer)
+      syncTimer = setTimeout(async () => {
+        // 技巧：从 DB 读出完整对象发给后端，防止丢掉 theme 字段
+        const fullSettings = await db.settings.get(1)
+        if (fullSettings) {
+           // 剔除 id 字段，后端不需要
+           const { id, ...payload } = fullSettings
+           saveSettingsToCloud(payload).catch(e => console.error(e))
+        }
+      }, 1000)
+    }
   }
 
   const apply = () => {
@@ -104,13 +142,11 @@ export function useReaderFont(getRendition: () => Rendition | null) {
     if (cfi) r.display(cfi)
   }
 
-  // 初始化：先加载设置，再应用
   onMounted(async () => {
     await loadSettings()
     if (getRendition()) apply()
   })
 
-  // 监听并保存
   watch([fontFamily, fontSize, lineHeight, fontWeight, viewMode], () => {
     apply()
     saveSettings()

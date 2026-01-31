@@ -1,8 +1,10 @@
 // src/composables/useReaderProgress.ts
-import { ref, watch, type Ref } from 'vue'
+import { ref, watch, onUnmounted, type Ref } from 'vue'
 import type { Book } from 'epubjs'
 import type { EpubLocation } from './types'
-import { db } from '@/db' // 引入 DB
+import { db } from '@/db'
+import { useUserStore } from '@/stores/user'
+import { saveProgressToCloud, getProgressFromCloud } from '@/api/reader'
 
 export function useReaderProgress(
   bookId: Ref<number>, 
@@ -12,60 +14,122 @@ export function useReaderProgress(
   const progress = ref(0)
   const currentHref = ref('')
   const currentCfi = ref('') 
+  const userStore = useUserStore()
+  
+  let syncTimer: any = null
 
-  // 1. 从 DB 加载进度
-  const loadProgress = async () => {
+  // 【新增辅助函数】获取这本书对应的云端 ID
+  const getCloudId = async (localId: number) => {
+    const bookRecord = await db.books.get(localId)
+    // 如果有 cloudId (从云端下载的)，用 cloudId
+    // 如果没有 (本地上传的)，暂时还是只能用 localId，或者你可以决定不上传
+    return bookRecord?.cloudId || null
+  }
+
+  // 1. 加载进度
+  const loadProgress = async (): Promise<string | null> => {
     if (!bookId.value) return null
+
     try {
-      // 查询进度表
-      const record = await db.progress.get(bookId.value)
-      if (record) {
-        progress.value = record.percentage
-        return record.cfi // 返回 CFI 给 reader 初始化用
+      // A. 先查本地
+      const localRecord = await db.progress.get(bookId.value)
+      
+      let targetCfi = localRecord?.cfi || null
+      let targetTime = localRecord?.updatedAt || 0
+      let targetPercentage = localRecord?.percentage || 0
+
+      // B. 云端同步
+      if (userStore.token) {
+        try {
+          // 【核心修改】：先获取 cloudId
+          const realCloudId = await getCloudId(bookId.value)
+          
+          // 只有当存在关联的 cloudId 时，才去云端查
+          if (realCloudId) {
+             const res: any = await getProgressFromCloud(realCloudId) // 用 cloudId 查
+             const cloudData = res.data
+
+             if (cloudData && cloudData.cfi && cloudData.updatedAt > targetTime) {
+               console.log('发现云端新进度，准备同步...')
+               targetCfi = cloudData.cfi
+               targetPercentage = cloudData.percentage
+               
+               // 更新本地
+               await db.progress.put({
+                 bookId: bookId.value,
+                 cfi: cloudData.cfi,
+                 percentage: cloudData.percentage,
+                 updatedAt: cloudData.updatedAt
+               })
+             }
+          }
+        } catch (e) {
+          console.warn('云端进度获取失败', e)
+        }
       }
-      return null
+
+      if (targetPercentage) progress.value = targetPercentage
+      return targetCfi
+
     } catch (e) {
       console.error('加载进度失败', e)
       return null
     }
   }
 
-  // 2. 保存进度到 DB
+  // 2. 保存进度
   const saveProgress = async (cfi: string) => {
     if (!bookId.value) return
+    
+    const now = Date.now()
+
     try {
-      // 使用 put (存在则更新，不存在则新增)
+      // A. 存本地 (用本地 ID)
       await db.progress.put({
         bookId: bookId.value,
         cfi: cfi,
         percentage: progress.value,
-        updatedAt: Date.now()
+        updatedAt: now
       })
-      
-      // 顺便更新一下 books 表里的 progress 字段 (用于书架显示)
-      // update 方法不会报错，如果书被删了也没事
       await db.books.update(bookId.value, { progress: progress.value })
+
+      // B. 存云端
+      if (userStore.token) {
+        if (syncTimer) clearTimeout(syncTimer)
+        
+        syncTimer = setTimeout(async () => {
+          // 【核心修改】：获取 cloudId 再上传
+          const realCloudId = await getCloudId(bookId.value)
+          
+          if (realCloudId) {
+            saveProgressToCloud({
+              bookId: realCloudId, // 用 cloudId 发给后端
+              cfi: cfi,
+              percentage: progress.value,
+              updatedAt: now
+            }).catch(err => console.error('云端同步失败', err))
+          }
+        }, 2000)
+      }
       
     } catch (e) {
       console.error('保存进度失败', e)
     }
   }
 
+  // ... handleRelocated, watch, onUnmounted 保持不变 ...
   const handleRelocated = (bookInstance: Book, location: EpubLocation) => {
     const cfi = location.start.cfi
     const href = location.start.href
-    
     currentHref.value = href
     currentCfi.value = cfi 
-
     if (locationsReady.value) {
       const p = bookInstance.locations.percentageFromCfi(cfi)
       if (!isNaN(p)) {
         progress.value = p
-        saveProgress(cfi) // 触发保存
+        saveProgress(cfi)
       }
     } else {
-      // 就算页码没算好，也先存个 CFI，防止用户直接关掉
       saveProgress(cfi) 
     }
   }
@@ -80,11 +144,15 @@ export function useReaderProgress(
     }
   })
 
-  // 换书时重置状态
   watch(bookId, () => {
     progress.value = 0
     currentCfi.value = ''
     currentHref.value = ''
+    if (syncTimer) clearTimeout(syncTimer)
+  })
+
+  onUnmounted(() => {
+    if (syncTimer) clearTimeout(syncTimer)
   })
 
   return {

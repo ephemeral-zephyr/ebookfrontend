@@ -1,26 +1,81 @@
 <script setup lang="ts">
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { db } from '@/db' 
 import { useReader } from '@/composables/useReader'
 
 // 组件引入
 import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
-import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' // 新组件
+import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' 
 import EpubViewer from '@/components/Reader/EpubViewer.vue'
- 
-// --- 状态管理 ---
-// 定义视图模式：将来可以加 'settings', 'profile' 等
-type ViewMode = 'shelf' | 'reader' 
-const viewMode = ref<ViewMode>('shelf')
 
-// 初始化 reader 逻辑 (现在不传参)
+// --- 路由与状态 ---
+const route = useRoute()
+const router = useRouter()
 const reader = useReader()
 
-// 侧边栏宽度拖拽逻辑 (保持不变)
+// 视图模式：根据路由参数自动判断
+// 如果 route.params.id 存在，说明在看书，否则在书架
+const viewMode = ref<'shelf' | 'reader'>('shelf')
+
+// --- 核心逻辑：根据 ID 加载书籍 ---
+const loadBookFromRoute = async () => {
+  const bookId = Number(route.params.id)
+  
+  // 1. 如果 URL 里没有 ID，显示书架
+  if (!bookId) {
+    viewMode.value = 'shelf'
+    return
+  }
+
+  // 2. 如果有 ID，进入阅读模式
+  viewMode.value = 'reader'
+  await nextTick() // 等待 DOM (EpubViewer) 渲染
+
+  try {
+    // 3. 从 IndexedDB 查书
+    // (注意：这里直接查本地 DB，因为之前书架逻辑是先下载存本地再跳转)
+    const book = await db.books.get(bookId)
+    
+    if (book && book.data) {
+      // 4. 初始化阅读器
+      // epub.js 支持直接传入 Blob/File 对象
+      const arrayBuffer = await book.data.arrayBuffer()
+      await reader.init('viewer', bookId, arrayBuffer)
+    } else {
+      console.warn('未找到该书籍，可能已被删除')
+      router.replace('/') // 书没了，跳回书架
+    }
+  } catch (e) {
+    console.error('加载书籍失败', e)
+    alert('书籍加载出错')
+    router.replace('/')
+  }
+}
+
+// --- 监听路由变化 ---
+// 无论是点击书架跳转，还是浏览器前进后退，都会触发这个逻辑
+watch(
+  () => route.params.id,
+  (newId) => {
+    loadBookFromRoute()
+  },
+  { immediate: true } // 组件加载时立即执行一次（解决刷新白屏问题）
+)
+
+// --- 关闭书籍 ---
+const handleCloseBook = () => {
+  // 修改 URL 回到首页，watch 会自动把 viewMode 切回 'shelf'
+  router.push('/')
+}
+
+// --- 侧边栏拖拽逻辑 (保持不变) ---
 const sidebarWidth = ref(300)
 const isResizing = ref(false)
 const startX = ref(0)
 const startWidth = ref(0)
+
 const startResize = (e: MouseEvent) => {
   isResizing.value = true
   startX.value = e.clientX
@@ -48,25 +103,9 @@ const stopResize = () => {
 // Sidebar Tab 状态
 const activeTab = ref('toc')
 
-// --- 核心交互逻辑 ---
-
-// 从书架打开书籍
-const onOpenBook = async (book: { id: number, url: string | ArrayBuffer }) => {
-  // 1. 切换视图
-  viewMode.value = 'reader'
-  
-  // 2. 等待 DOM 更新 (确保 #viewer 元素存在)
-  await nextTick()
-  
-  // 3. 初始化阅读器
-  // 这里传入书籍的 ID 和 URL
-  await reader.init('viewer', book.id, book.url)
-}
-
-// 监听窗口大小变化
+// 窗口大小监听
 onMounted(() => {
   window.addEventListener('resize', reader.resize)
-  // 可以在这里判断路由，如果 URL 带了 id，直接进阅读模式 (可选)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', reader.resize)
@@ -81,7 +120,6 @@ onBeforeUnmount(() => {
         :activeTab="activeTab" 
         @update:activeTab="val => activeTab = val" 
       />
-      
     </div>
 
     <SidebarToc 
@@ -120,10 +158,7 @@ onBeforeUnmount(() => {
 
     <div class="layout-content">
       
-      <Bookshelf 
-        v-if="viewMode === 'shelf'" 
-        @open-book="onOpenBook" 
-      />
+      <Bookshelf v-if="viewMode === 'shelf'" />
 
       <EpubViewer 
         v-else-if="viewMode === 'reader'"
@@ -140,19 +175,19 @@ onBeforeUnmount(() => {
         @prev="reader.prev"
         @next="reader.next"
         @resize="reader.resize"
-        @close="viewMode = 'shelf'"
+        @close="handleCloseBook" 
         @select-color="reader.confirmSelection"
         @copy="reader.copySelection"  
         @menu-close="reader.menuState.value.visible = false"
-        @delete="reader.deleteSelection"  @edit-note="reader.editNote"
+        @delete="reader.deleteSelection"
+        @edit-note="reader.editNote"
       />
 
-      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* 整体布局 */
 .reader-layout {
   display: flex;
   height: 100vh;
@@ -167,11 +202,10 @@ onBeforeUnmount(() => {
   z-index: 2;
   display: flex;
   flex-direction: column;
-  justify-content: space-between; /* 让底部按钮沉底 */
+  justify-content: space-between;
 }
 
 .layout-sidebar {
-  /* 宽度由 style 绑定控制 */
   flex-shrink: 0;
   z-index: 1;
 }
@@ -192,12 +226,5 @@ onBeforeUnmount(() => {
   position: relative;
   overflow: hidden;
   background: #fff;
-  /* 这里的背景色可以跟随主题变，如果需要的话 */
-}
-
-/* 书架和阅读器都铺满内容区 */
-.epub-viewer {
-  width: 100%;
-  height: 100%;
 }
 </style>

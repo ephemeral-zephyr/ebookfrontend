@@ -1,127 +1,228 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { db } from '@/db'
+import { useUserStore } from '@/stores/user'
+import { uploadBookToCloud, getBooksFromCloud } from '@/api/reader'
 import ePub from 'epubjs'
-import { db, type BookDB } from '@/db'
 
-const emit = defineEmits<{
-  (e: 'open-book', book: { id: number, url: string | ArrayBuffer }): void
-}>()
-
-const books = ref<BookDB[]>([])
+const router = useRouter()
+const userStore = useUserStore()
 const fileInput = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+const downloadingId = ref<number | null>(null) // 正在下载的书籍ID
 
-// 1. 【修复】：把 getRandomColor 移到最前面，防止 "used before declaration" 报错
+// 定义显示用的书籍对象
+interface DisplayBook {
+  localId?: number     // 本地 IndexedDB ID
+  cloudId?: number     // 云端 MySQL ID
+  title: string
+  author: string
+  coverSrc: string     // 封面图片地址 (本地BlobURL 或 云端URL)
+  isDownloaded: boolean // 是否已下载
+  filePath?: string    // 云端下载路径
+}
+
+const books = ref<DisplayBook[]>([])
+
+// ----------------------------------------------------------------
+// 1. 核心逻辑：加载并合并书架
+// ----------------------------------------------------------------
+const loadBooks = async () => {
+  try {
+    // A. 查本地
+    const localBooks = await db.books.toArray()
+    
+    // 临时 Map 用于去重合并 (Key: 书名-作者)
+    const bookMap = new Map<string, DisplayBook>()
+
+    // B. 先放入本地书 (本地优先)
+    for (const lb of localBooks) {
+      const key = `${lb.title}-${lb.author}`
+      // 将 Blob 转为预览 URL
+      const coverUrl = lb.cover instanceof Blob 
+        ? URL.createObjectURL(lb.cover) 
+        : (lb.cover as string)
+
+      bookMap.set(key, {
+        localId: lb.id,
+        title: lb.title,
+        author: lb.author,
+        coverSrc: coverUrl,
+        isDownloaded: true
+      })
+    }
+
+    // C. 如果已登录，查云端
+    if (userStore.token) {
+      try {
+        const res: any = await getBooksFromCloud()
+        const cloudBooks = res.data || []
+        
+        const baseURL = 'http://localhost:8080' // 后端地址
+
+        for (const cb of cloudBooks) {
+          const key = `${cb.title}-${cb.author}`
+          const existing = bookMap.get(key)
+
+          if (existing) {
+            // 如果本地已有，关联云端 ID，保持 "已下载" 状态
+            existing.cloudId = cb.id
+          } else {
+            // 如果本地没有，添加为 "未下载" 状态
+            bookMap.set(key, {
+              cloudId: cb.id,
+              title: cb.title,
+              author: cb.author,
+              coverSrc: cb.coverPath.startsWith('http') ? cb.coverPath : baseURL + cb.coverPath,
+              filePath: cb.filePath.startsWith('http') ? cb.filePath : baseURL + cb.filePath,
+              isDownloaded: false
+            })
+          }
+        }
+      } catch (e) {
+        console.warn('云端书架同步失败', e)
+      }
+    }
+
+    // 转为数组并按时间倒序(这里简单处理，实际可加 addTime 排序)
+    books.value = Array.from(bookMap.values())
+
+  } catch (e) {
+    console.error('加载书架失败', e)
+  }
+}
+
+// ----------------------------------------------------------------
+// 2. 上传逻辑：本地 + 云端
+// ----------------------------------------------------------------
+const triggerUpload = () => {
+  fileInput.value?.click()
+}
+
+// src/components/Bookshelf/Bookshelf.vue
+
+const handleFileUpload = async (event: Event) => {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+
+  uploading.value = true
+  try {
+    const buffer = await file.arrayBuffer()
+    const book = ePub(buffer)
+    
+    // 1. 等待书籍元数据加载完毕
+    await book.ready
+
+    const metadata = await book.loaded.metadata
+    
+    // 2. 【核心修复】使用 book.coverUrl() 获取 Blob URL
+    let coverBlob: Blob | null = null
+    try {
+      const coverUrl = await book.coverUrl() // 这会返回 blob:http://...
+      if (coverUrl) {
+        const response = await fetch(coverUrl)
+        coverBlob = await response.blob()
+      }
+    } catch (e) {
+      console.warn('该书没有封面或解析失败', e)
+    }
+
+    // 如果没封面，生成一个纯色背景的图片Blob，或者就留null（让前端显示默认图）
+    // 这里为了兼容性，如果没封面，我们给一个 null，前端 loadBooks 会处理成默认封面
+    if (!coverBlob) {
+       // 你也可以生成一个 1x1 的透明像素，或者在 loadBooks 里给默认值
+       // 这里为了简单，我们就不传 coverBlob 了，依靠前端显示默认样式的逻辑
+    }
+
+    // 3. 存入本地 Dexie
+    await db.books.add({
+      title: metadata.title || '未知标题',
+      author: metadata.creator || '未知作者',
+      data: file,
+      cover: coverBlob || getRandomColor(), // 如果没封面，给个随机色
+      addTime: Date.now(),
+      progress: 0
+    })
+
+    // 4. 如果已登录，上传到云端
+    if (userStore.token) {
+      const formData = new FormData()
+      formData.append('file', file)
+      // 如果没有封面图片，我们也要传一个空的 blob 或者是默认图，防止后端报错
+      // 这里创建一个简单的 Blob 占位
+      const safeCover = coverBlob || new Blob([''], { type: 'image/jpeg' })
+      
+      formData.append('cover', safeCover, 'cover.jpg')
+      formData.append('title', metadata.title || '未知标题')
+      formData.append('author', metadata.creator || 'Unknown')
+      
+      await uploadBookToCloud(formData)
+    }
+
+    await loadBooks()
+    alert('导入成功！')
+
+  } catch (e) {
+    console.error('导入出错:', e)
+    alert('导入失败，请检查文件格式')
+  } finally {
+    uploading.value = false
+    if (fileInput.value) fileInput.value.value = ''
+  }
+}
+
+// 补充：为了配合上面的 getRandomColor，如果你之前的代码里删了它，记得加回来：
 const getRandomColor = () => {
   const colors = ['#e3f2fd', '#e8f5e9', '#fff3e0', '#f3e5f5', '#e0f7fa']
   return colors[Math.floor(Math.random() * colors.length)]
 }
 
-// 2. 加载书架
-const loadBooks = async () => {
-  books.value = await db.books.orderBy('addTime').reverse().toArray()
-}
-
-// 3. 触发文件选择
-const triggerFileInput = () => {
-  fileInput.value?.click()
-}
-
-// 4. 处理文件导入
-const handleFileChange = async (event: Event) => {
-  const input = event.target as HTMLInputElement
-  if (!input.files || input.files.length === 0) return
-
-  const file = input.files[0]
-  if (!file.name.endsWith('.epub')) {
-    alert('请选择 .epub 格式的文件')
-    return
-  }
-
+// ----------------------------------------------------------------
+// 3. 下载逻辑：云端 -> 本地
+// ----------------------------------------------------------------
+const handleDownload = async (book: DisplayBook) => {
+  if (!book.filePath || !book.cloudId) return
+  
+  downloadingId.value = book.cloudId
   try {
-    const arrayBuffer = await file.arrayBuffer()
-    const book = ePub(arrayBuffer)
-    
-    await book.ready 
-    const metadata = await book.loaded.metadata
-    
-    // 解析封面
-    let coverBlob: Blob | null = null
-    try {
-      const coverUrl = await book.coverUrl()
-      if (coverUrl) {
-        const res = await fetch(coverUrl)
-        coverBlob = await res.blob()
-      }
-    } catch (e) {
-      console.warn('封面获取失败，将使用默认封面', e)
-    }
+    // A. 下载文件 (EPUB)
+    const fileRes = await fetch(book.filePath)
+    const fileBlob = await fileRes.blob()
 
-    // 存入 DB
+    // B. 下载封面 (为了存入 Dexie)
+    const coverRes = await fetch(book.coverSrc)
+    const coverBlob = await coverRes.blob()
+
+    // C. 存入本地 Dexie
     await db.books.add({
-      title: metadata.title || file.name.replace('.epub', ''),
-      author: metadata.creator || '未知作者',
-      // 现在 db.ts 允许 Blob 了，这里不会报错
-      cover: coverBlob || getRandomColor(), 
-      data: file,
-      addTime: Date.now(),
-      progress: 0
+      title: book.title,
+      author: book.author,
+      data: fileBlob,
+      cover: coverBlob,
+      addTime: Date.now()
     })
 
+    // D. 刷新状态
     await loadBooks()
-    input.value = ''
-    
+
   } catch (e) {
-    console.error('导入失败', e)
-    alert('书籍解析失败，请检查文件是否损坏')
+    console.error('下载失败', e)
+    alert('下载失败，请检查网络')
+  } finally {
+    downloadingId.value = null
   }
 }
 
-// 5. 点击书籍
-const handleBookClick = async (book: BookDB) => {
-  if (!book.id || !book.data) return
-  try {
-    const arrayBuffer = await book.data.arrayBuffer()
-    emit('open-book', { id: book.id, url: arrayBuffer })
-  } catch (e) {
-    console.error('读取书籍数据失败:', e)
+// 打开阅读
+const openBook = (localId?: number) => {
+  if (localId) {
+    router.push(`/reader/${localId}`)
   }
 }
 
-// 6. 删除书籍
-const deleteBook = async (id: number | undefined, event: Event) => {
-  event.stopPropagation()
-  if (!id) return
-  if (!confirm('确定要删除这本书吗？')) return
-
-  try {
-    await db.books.delete(id)
-    await loadBooks()
-  } catch (e) {
-    console.error('删除失败', e)
-  }
-}
-
-// 7. 样式辅助函数
-const getCoverStyle = (book: BookDB) => {
-  if (book.cover instanceof Blob) {
-    const url = URL.createObjectURL(book.cover)
-    return {
-      backgroundImage: `url(${url})`,
-      backgroundSize: 'cover',
-      backgroundPosition: 'center'
-    }
-  } else {
-    // 此时它一定是 string
-    return {
-      backgroundColor: book.cover as string
-    }
-  }
-}
-
-// 8. 【修复】：模板辅助函数，判断是不是默认封面
-// 解决模板里 instanceof Blob 报错的问题
-const isDefaultCover = (cover: string | Blob) => {
-  return !(cover instanceof Blob)
+const isColorString = (src: string) => {
+  return src.startsWith('#') || src.startsWith('rgb')
 }
 
 onMounted(() => {
@@ -130,98 +231,127 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="bookshelf-wrapper">
-    <div class="shelf-header">
-      <h2>我的书架</h2>
-      <input 
-        type="file" 
-        ref="fileInput" 
-        accept=".epub" 
-        style="display: none" 
-        @change="handleFileChange"
-      >
-      <button class="btn-add" @click="triggerFileInput">导入书籍</button>
+  <div class="bookshelf">
+    <div class="header">
+      <h1>我的书架</h1>
+      <div class="actions">
+        <button class="btn-upload" @click="triggerUpload" :disabled="uploading">
+          {{ uploading ? '导入中...' : '导入新书' }}
+        </button>
+        <input 
+          type="file" 
+          ref="fileInput" 
+          accept=".epub" 
+          style="display: none" 
+          @change="handleFileUpload"
+        >
+        <div class="user-info" v-if="userStore.token">
+          <span>{{ userStore.userInfo.username }}</span>
+          <button class="btn-logout" @click="userStore.logout">退出</button>
+        </div>
+        <button v-else class="btn-login" @click="router.push('/login')">登录同步</button>
+      </div>
     </div>
 
-    <div class="books-grid">
-      <div 
-        v-for="book in books" 
-        :key="book.id" 
-        class="book-card"
-        @click="handleBookClick(book)"
-      >
-        <div class="cover" :style="getCoverStyle(book)">
-          <span v-if="isDefaultCover(book.cover)" class="cover-text">
-            {{ book.title[0] }}
-          </span>
+    <div class="book-grid">
+      <div v-for="(book, index) in books" :key="index" class="book-card">
+        <div class="cover-wrapper">
+          <img 
+            v-if="!isColorString(book.coverSrc)" 
+            :src="book.coverSrc" 
+            class="book-cover" 
+            alt="封面" 
+          />
           
-          <div class="delete-btn" @click="(e) => deleteBook(book.id, e)">
-            🗑️
+          <div 
+            v-else 
+            class="book-cover color-cover" 
+            :style="{ backgroundColor: book.coverSrc }"
+          >
+            <span class="cover-text">{{ book.title[0] }}</span>
+          </div>
+          
+          <div class="hover-mask">
+            <button 
+              v-if="book.isDownloaded" 
+              class="btn-read" 
+              @click="openBook(book.localId)"
+            >
+              开始阅读
+            </button>
+            <button 
+              v-else 
+              class="btn-download" 
+              @click="handleDownload(book)"
+              :disabled="downloadingId === book.cloudId"
+            >
+              {{ downloadingId === book.cloudId ? '下载中...' : '点击下载' }}
+            </button>
           </div>
         </div>
         
-        <div class="info">
-          <div class="title" :title="book.title">{{ book.title }}</div>
-          <div class="author">{{ book.author }}</div>
-          <div class="progress-bar" v-if="book.progress !== undefined">
-            <div class="fill" :style="{ width: (book.progress * 100) + '%' }"></div>
+        <div class="book-info">
+          <div class="book-title" :title="book.title">{{ book.title }}</div>
+          <div class="book-author">{{ book.author }}</div>
+          <div class="status-tag" :class="{ 'cloud': !book.isDownloaded }">
+            {{ book.isDownloaded ? '已下载' : '未下载' }}
           </div>
         </div>
       </div>
-       <div v-if="books.length === 0" class="empty-tip">
-        暂无书籍，快点击右上角导入吧！
-      </div>
+    </div>
+
+    <div v-if="books.length === 0" class="empty-state">
+      书架空空如也，快去导入一本吧！
     </div>
   </div>
 </template>
 
 <style scoped>
-.bookshelf-wrapper { padding: 40px; height: 100%; overflow-y: auto; background: #f9f9f9; }
-.shelf-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
-.shelf-header h2 { margin: 0; color: #333; }
-.btn-add { padding: 8px 16px; background: #1677ff; color: white; border: none; border-radius: 20px; cursor: pointer; font-size: 13px; }
-.btn-add:hover { background: #4096ff; }
-.books-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 24px; }
-.book-card { background: #fff; border-radius: 8px; padding: 10px; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
-.book-card:hover { transform: translateY(-4px); box-shadow: 0 6px 16px rgba(0,0,0,0.1); }
+.bookshelf { padding: 40px; max-width: 1200px; margin: 0 auto; }
+.header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+.header h1 { font-size: 28px; color: #333; margin: 0; }
+.actions { display: flex; gap: 15px; align-items: center; }
 
-.cover { 
-  aspect-ratio: 2/3; 
-  border-radius: 4px; 
-  margin-bottom: 10px; 
-  display: flex; 
-  align-items: center; 
-  justify-content: center; 
-  color: rgba(0,0,0,0.3); /* 文字颜色稍微深一点 */
-  font-size: 32px; 
-  font-weight: bold;
-  position: relative; /* 关键：给删除按钮定位 */
-}
+.btn-upload { background: #1677ff; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 14px; transition: 0.2s; }
+.btn-upload:hover { background: #4096ff; }
+.btn-upload:disabled { background: #ccc; }
 
-/* 删除按钮 */
-.delete-btn {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 28px;
-  height: 28px;
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 50%;
+.btn-login { background: transparent; border: 1px solid #1677ff; color: #1677ff; padding: 8px 16px; border-radius: 6px; cursor: pointer; }
+.btn-logout { margin-left: 10px; font-size: 12px; color: #666; background: none; border: none; cursor: pointer; text-decoration: underline; }
+
+.book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 30px; }
+.book-card { background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05); transition: transform 0.2s; position: relative; }
+.book-card:hover { transform: translateY(-5px); box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
+
+/* 封面区域 */
+.cover-wrapper { position: relative; height: 220px; background: #f7f7f7; overflow: hidden; }
+.book-cover { width: 100%; height: 100%; object-fit: cover; }
+
+/* 悬停遮罩 */
+.hover-mask { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.3s; }
+.book-card:hover .hover-mask { opacity: 1; }
+
+.btn-read { background: #52c41a; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+.btn-download { background: #faad14; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+.btn-download:disabled { background: #ccc; cursor: not-allowed; }
+
+.book-info { padding: 12px; }
+.book-title { font-weight: 600; color: #333; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.book-author { font-size: 12px; color: #999; }
+
+.status-tag { display: inline-block; font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #f6ffed; color: #52c41a; margin-top: 8px; }
+.status-tag.cloud { background: #fffbe6; color: #faad14; }
+
+.empty-state { text-align: center; color: #999; margin-top: 100px; font-size: 16px; }
+
+.color-cover {
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  opacity: 0; /* 默认隐藏 */
-  transition: opacity 0.2s;
-  font-size: 14px;
+  font-size: 32px;
+  font-weight: bold;
+  color: rgba(0,0,0,0.3);
 }
-
-.book-card:hover .delete-btn { opacity: 1; }
-.delete-btn:hover { background: #ff4d4f; color: white; }
-
-.title { font-size: 14px; color: #333; font-weight: 500; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.author { font-size: 12px; color: #999; margin-bottom: 8px; }
-.progress-bar { height: 3px; background: #f0f0f0; border-radius: 1.5px; overflow: hidden; }
-.fill { height: 100%; background: #52c41a; }
-.empty-tip { grid-column: 1 / -1; text-align: center; color: #999; margin-top: 50px; }
 </style>
