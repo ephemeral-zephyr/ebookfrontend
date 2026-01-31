@@ -37,7 +37,7 @@ export class MyDatabase extends Dexie {
   annotations!: Table<AnnotationDB>;  // 新增
 
   constructor() {
-    super('EbookReaderDB');
+    super('MyEbookReaderDB');
     
     // 【修改点】：定义新表结构
     // progress: bookId 是主键

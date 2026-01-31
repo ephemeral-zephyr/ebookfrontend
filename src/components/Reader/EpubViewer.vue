@@ -15,9 +15,10 @@ const props = defineProps<{
   menuVisible: boolean
   menuX: number
   menuY: number
+  menuMode: 'create' | 'edit'
 }>()
 
-const emit = defineEmits(['prev', 'next', 'resize', 'close','select-color', 'menu-close'])
+const emit = defineEmits(['prev', 'next', 'resize', 'close','select-color', 'menu-close','copy','delete','edit-note'])
 
 const progressPercent = computed(() => (props.progress * 100).toFixed(2) + '%')
 const viewerContainer = ref<HTMLElement | null>(null)
@@ -91,8 +92,12 @@ onBeforeUnmount(() => {
         :visible="menuVisible"
         :x="menuX"
         :y="menuY"
+        :mode="menuMode"
         @select-color="(c) => emit('select-color', c)"
         @close="emit('menu-close')"
+        @copy="emit('copy')"
+        @delete="emit('delete')"     
+        @edit-note="emit('edit-note')"
       />
     </div>
 

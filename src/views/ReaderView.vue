@@ -135,13 +135,16 @@ onBeforeUnmount(() => {
         :menuVisible="reader.menuState.value.visible"
         :menuX="reader.menuState.value.x"
         :menuY="reader.menuState.value.y"
+        :menuMode="reader.menuState.value.mode"
         
         @prev="reader.prev"
         @next="reader.next"
         @resize="reader.resize"
         @close="viewMode = 'shelf'"
         @select-color="reader.confirmSelection"
+        @copy="reader.copySelection"  
         @menu-close="reader.menuState.value.visible = false"
+        @delete="reader.deleteSelection"  @edit-note="reader.editNote"
       />
 
       </div>

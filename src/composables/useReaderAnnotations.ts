@@ -17,7 +17,9 @@ export function useReaderAnnotations(
     x: 0,
     y: 0,
     cfi: '',
-    text: ''
+    text: '',
+    mode: 'create' as 'create' | 'edit', // 【新增】模式
+    currentId: '' as string | undefined  // 【新增】当前操作的标注 ID
   })
 
   // 1. 从 DB 加载标注
@@ -160,7 +162,40 @@ export function useReaderAnnotations(
           x,
           y,
           cfi: cfiRange,
-          text
+          text,
+          mode: 'create', // 模式：创建
+          currentId: undefined
+        }
+      }
+    })
+
+    // B. 【新增】监听点击已有高亮 (markClicked)
+    rendition.on('markClicked', (cfiRange: string, data: any, contents: any) => {
+      console.log('点击了高亮:', cfiRange)
+      
+      // 也要屏蔽随后的 click 事件，防止菜单秒关
+      ignoreNextClick = true
+
+      // 1. 根据 CFI 找到对应的 Annotation 对象
+      // 注意：这里用 === 比较字符串，可能不稳，最好 check 包含关系
+      // 但 epub.js 点击返回的 cfiRange 通常和添加时的一致
+      const target = annotations.value.find(a => a.cfi === cfiRange)
+      if (!target) return
+
+      // 2. 计算坐标 (获取该 CFI 在屏幕上的位置)
+      const range = rendition.getRange(cfiRange)
+      const rect = range.getBoundingClientRect()
+      const viewerRect = document.getElementById('viewer')?.getBoundingClientRect()
+
+      if (rect && viewerRect) {
+        menuState.value = {
+          visible: true,
+          x: viewerRect.left + rect.left + (rect.width / 2),
+          y: viewerRect.top + rect.top - 40,
+          cfi: cfiRange,
+          text: target.text,
+          mode: 'edit',     // 模式：编辑
+          currentId: target.id // 记录 ID，以便删除或修改
         }
       }
     })
@@ -202,7 +237,7 @@ export function useReaderAnnotations(
       text: menuState.value.text,
       color: color,
       comment: '',
-      chapterTitle: '未知章节', // 之后我们可以优化这里
+      chapterTitle: getChapterTitle(menuState.value.cfi), // 之后我们可以优化这里
       createdAt: Date.now()
     }
 
@@ -229,6 +264,104 @@ export function useReaderAnnotations(
     }
   })
 
+  // 【新增】复制当前选中的文字
+  const copyText = async () => {
+    if (!menuState.value.text) return
+    
+    try {
+      await navigator.clipboard.writeText(menuState.value.text)
+      console.log('复制成功')
+      // 这里可以加一个简单的 Toast 提示，比如 alert('复制成功') 或者用你 UI 库的消息组件
+      
+      // 复制完关闭菜单
+      menuState.value.visible = false
+      
+      // 清除选中
+      const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement
+      iframe?.contentWindow?.getSelection()?.removeAllRanges()
+    } catch (err) {
+      console.error('复制失败', err)
+    }
+  }
+
+  // 【新增】辅助函数：根据 CFI 获取章节名称
+  const getChapterTitle = (cfi: string): string => {
+    const book = getBook()
+    if (!book) return '未知章节'
+    
+    // epub.js 提供了一个 spine (脊柱/章节列表)，我们可以遍历它
+    // 或者是通过 navigation.toc 来查。
+    // 最简单的方法是利用 spine item 的 href 来匹配 toc。
+    
+    try {
+      // 1. 获取该 CFI 对应的 Spine Item (章节文件对象)
+      const spineItem = book.spine.get(cfi)
+      if (!spineItem) return '未知章节'
+      
+      // 2. 获取该章节的 href (例如 "chapter1.html")
+      const href = spineItem.href
+      
+      // 3. 在目录 (toc) 中查找这个 href 对应的标题
+      // book.navigation.toc 是一个树状结构，我们需要递归查找
+      // 或者是 flatten 后的列表。epub.js 内部通常有 toc 数组。
+      const toc = book.navigation.toc
+      
+      // 简单的递归查找函数
+      const findTitle = (items: any[]): string | null => {
+        for (const item of items) {
+          // 匹配 href (有时候 toc 的 href 带有锚点 #xxx，需要去掉比较)
+          const itemHref = item.href.split('#')[0]
+          const targetHref = href.split('#')[0]
+          
+          if (itemHref === targetHref) {
+            return item.label.trim()
+          }
+          
+          // 如果有子章节，递归查
+          if (item.subitems && item.subitems.length > 0) {
+            const found = findTitle(item.subitems)
+            if (found) return found
+          }
+        }
+        return null
+      }
+      
+      const title = findTitle(toc)
+      return title || '未知章节' // 如果目录里没找到，就真的不知道了
+      
+    } catch (e) {
+      console.warn('获取章节标题失败', e)
+      return '未知章节'
+    }
+  }
+
+  // 【新增】处理菜单动作：删除当前高亮
+  const deleteCurrentSelection = async () => {
+    if (menuState.value.currentId) {
+      await removeAnnotation(menuState.value.currentId)
+      menuState.value.visible = false
+    }
+  }
+
+  // 【新增】处理菜单动作：编辑笔记
+  // 目前先用简单的 prompt 弹窗，后续可以优化成好看的 Modal
+  const editCurrentNote = async () => {
+    if (!menuState.value.currentId) return
+    
+    const target = annotations.value.find(a => a.id === menuState.value.currentId)
+    if (!target) return
+
+    // 弹出输入框 (带默认值)
+    const newComment = prompt('请输入笔记内容:', target.comment || '')
+    
+    // 如果用户点了取消 (null)，则不处理；如果是空字符串，表示清空笔记
+    if (newComment !== null) {
+      await updateAnnotation(target.id, { comment: newComment })
+      // 可以在这里加个 Toast 提示成功
+      menuState.value.visible = false
+    }
+  }
+
   return {
     annotations,
     menuState,       // 导出菜单状态
@@ -237,6 +370,9 @@ export function useReaderAnnotations(
     removeAnnotation,
     updateAnnotation,
     registerHooks,
-    loadAnnotations    // 也可以手动调用
+    loadAnnotations,    // 也可以手动调用
+    copyText,
+    deleteCurrentSelection, // 导出
+    editCurrentNote
   }
 }

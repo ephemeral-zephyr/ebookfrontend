@@ -93,6 +93,9 @@ export function useReader() {
     
     // 【新增】导出菜单相关
     menuState: notes.menuState,
-    confirmSelection: notes.confirmSelection
+    confirmSelection: notes.confirmSelection,
+    copySelection: notes.copyText,
+    deleteSelection: notes.deleteCurrentSelection,
+    editNote: notes.editCurrentNote
   }
 }
