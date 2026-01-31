@@ -38,3 +38,11 @@ export interface Annotation {
 
 // 定义字体选项的类型
 export type FontFamilyVal = 'default' | 'hei' | 'kai' | 'song'
+
+// 定义书籍列表数据的接口 (和 Bookshelf 里展示用的类似)
+export interface SidebarBook {
+  id: number
+  title: string
+  author?: string
+  cover?: string
+}

@@ -58,3 +58,8 @@ export const uploadBookToCloud = (formData: FormData) => {
     headers: { 'Content-Type': 'multipart/form-data' }
   })
 }
+
+// 【新增】删除云端书籍接口
+export const deleteBookFromCloud = (id: number) => {
+  return http.delete(`/api/books/${id}`)
+}

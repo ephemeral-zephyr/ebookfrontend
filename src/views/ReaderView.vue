@@ -9,43 +9,83 @@ import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
 import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' 
 import EpubViewer from '@/components/Reader/EpubViewer.vue'
+import type { SidebarBook } from '@/composables/types'
 
 // --- 路由与状态 ---
 const route = useRoute()
 const router = useRouter()
 const reader = useReader()
 
-// 视图模式：根据路由参数自动判断
-// 如果 route.params.id 存在，说明在看书，否则在书架
+// 视图模式
 const viewMode = ref<'shelf' | 'reader'>('shelf')
+
+// 【新增】书架列表数据
+const booksList = ref<SidebarBook[]>([])
+
+// --- 1. 【新增】加载书架列表逻辑 ---
+const loadBooksList = async () => {
+  try {
+    const books = await db.books.toArray()
+    booksList.value = books.map(b => {
+      // 简单处理封面，虽然现在只显示标题，但为了数据完整性还是转一下
+      const coverUrl = b.cover instanceof Blob 
+        ? URL.createObjectURL(b.cover) 
+        : (b.cover as string)
+
+      return {
+        id: b.id!,
+        title: b.title,
+        author: b.author,
+        cover: coverUrl
+      }
+    })
+  } catch (e) {
+    console.error('加载侧边栏书架失败', e)
+  }
+}
+
+// --- 2. 【新增】切换书籍事件 ---
+const handleSwitchBook = (id: number) => {
+  // 如果点击的是当前这本书，不刷新
+  if (Number(route.params.id) === id) return
+  
+  // 修改路由，watch 会自动处理加载逻辑
+  router.push(`/reader/${id}`)
+}
 
 // --- 核心逻辑：根据 ID 加载书籍 ---
 const loadBookFromRoute = async () => {
   const bookId = Number(route.params.id)
   
-  // 1. 如果 URL 里没有 ID，显示书架
+  // A. 如果 URL 里没有 ID，显示书架
   if (!bookId) {
     viewMode.value = 'shelf'
+    // 即使在书架界面，也可以预加载侧边栏列表
+    loadBooksList()
     return
   }
 
-  // 2. 如果有 ID，进入阅读模式
+  // B. 如果有 ID，进入阅读模式
   viewMode.value = 'reader'
-  await nextTick() // 等待 DOM (EpubViewer) 渲染
+  
+  // 确保侧边栏列表有数据
+  if (booksList.value.length === 0) {
+    await loadBooksList()
+  }
+
+  await nextTick() 
 
   try {
-    // 3. 从 IndexedDB 查书
-    // (注意：这里直接查本地 DB，因为之前书架逻辑是先下载存本地再跳转)
+    // 查本地 DB
     const book = await db.books.get(bookId)
     
     if (book && book.data) {
-      // 4. 初始化阅读器
-      // epub.js 支持直接传入 Blob/File 对象
+      // 初始化阅读器
       const arrayBuffer = await book.data.arrayBuffer()
       await reader.init('viewer', bookId, arrayBuffer)
     } else {
       console.warn('未找到该书籍，可能已被删除')
-      router.replace('/') // 书没了，跳回书架
+      router.replace('/') 
     }
   } catch (e) {
     console.error('加载书籍失败', e)
@@ -55,27 +95,24 @@ const loadBookFromRoute = async () => {
 }
 
 // --- 监听路由变化 ---
-// 无论是点击书架跳转，还是浏览器前进后退，都会触发这个逻辑
 watch(
   () => route.params.id,
   (newId) => {
     loadBookFromRoute()
   },
-  { immediate: true } // 组件加载时立即执行一次（解决刷新白屏问题）
+  { immediate: true }
 )
 
 // --- 关闭书籍 ---
 const handleCloseBook = () => {
-  // 修改 URL 回到首页，watch 会自动把 viewMode 切回 'shelf'
   router.push('/')
 }
 
-// --- 侧边栏拖拽逻辑 (保持不变) ---
+// --- 侧边栏拖拽逻辑 ---
 const sidebarWidth = ref(300)
 const isResizing = ref(false)
 const startX = ref(0)
 const startWidth = ref(0)
-
 const startResize = (e: MouseEvent) => {
   isResizing.value = true
   startX.value = e.clientX
@@ -100,12 +137,11 @@ const stopResize = () => {
   reader.resize()
 }
 
-// Sidebar Tab 状态
 const activeTab = ref('toc')
 
-// 窗口大小监听
 onMounted(() => {
   window.addEventListener('resize', reader.resize)
+  loadBooksList() // 初始加载
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', reader.resize)
@@ -141,6 +177,9 @@ onBeforeUnmount(() => {
       :searchResults="reader.searchResults.value"
       :isSearching="reader.isSearching.value"
       
+      :books="booksList"
+      :currentBookId="Number(route.params.id) || 0"
+      
       @update:theme="reader.theme.value = $event"
       @update:fontSize="reader.fontSize.value = $event"
       @update:lineHeight="reader.lineHeight.value = $event"
@@ -152,13 +191,15 @@ onBeforeUnmount(() => {
       @removeAnnotation="reader.removeAnnotation"
       @updateAnnotation="reader.updateAnnotation"
       @search="reader.doSearch"
+      
+      @switchBook="handleSwitchBook"
     />
 
     <div class="resize-handle" @mousedown="startResize"></div>
 
     <div class="layout-content">
       
-      <Bookshelf v-if="viewMode === 'shelf'" />
+      <Bookshelf v-if="viewMode === 'shelf'" @update-list="loadBooksList" />
 
       <EpubViewer 
         v-else-if="viewMode === 'reader'"
@@ -195,7 +236,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: #fff;
 }
-
 .layout-icons {
   flex: 0 0 50px;
   border-right: 1px solid #eee;
@@ -204,12 +244,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   justify-content: space-between;
 }
-
 .layout-sidebar {
   flex-shrink: 0;
   z-index: 1;
 }
-
 .resize-handle {
   width: 5px;
   cursor: col-resize;
@@ -220,7 +258,6 @@ onBeforeUnmount(() => {
 .resize-handle:hover, .reader-layout.resizing .resize-handle {
   background: #1677ff;
 }
-
 .layout-content {
   flex: 1;
   position: relative;

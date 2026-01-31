@@ -2,10 +2,11 @@
 import { computed } from 'vue'
 import TocItem from '@/components/Reader/TocItem.vue'
 import SidebarColor from '@/components/Reader/SidebarColor.vue'
+import BookItem from '@/components/Reader/BookItem.vue' 
 import SidebarFont from '@/components/Reader/SidebarFont.vue'
 import SidebarNotes from '@/components/Reader/SidebarNotes.vue'
 import SidebarSearch from '@/components/Reader/SidebarSearch.vue'
-import type { TocItem as TocItemType, Annotation,FontFamilyVal } from '@/composables/types'
+import type { TocItem as TocItemType, Annotation, FontFamilyVal,SidebarBook } from '@/composables/types'
 import type { SearchResult } from '@/composables/useReaderSearch'
 
 const props = defineProps<{
@@ -14,14 +15,18 @@ const props = defineProps<{
   currentTab: string
   theme: 'light' | 'sepia' | 'dark'
   fontSize: number
-  fontFamily: FontFamilyVal // 使用精确类型
+  fontFamily: FontFamilyVal
   lineHeight: number
   fontWeight: number
   viewMode: 'single' | 'double'
-  // 之前增加的 props
+  
   annotations: Annotation[]
   searchResults: SearchResult[]
   isSearching: boolean
+
+  // 3. 这里直接使用引入的类型
+  books: SidebarBook[] 
+  currentBookId: number
 }>()
 
 const emit = defineEmits<{
@@ -35,6 +40,8 @@ const emit = defineEmits<{
   (e: 'updateAnnotation', id: string, payload: Partial<Annotation>): void
   (e: 'search', q: string): void
   (e: 'update:fontFamily', val: FontFamilyVal): void
+  // 2. 【新增】切换书籍事件
+  (e: 'switchBook', id: number): void
 }>()
 
 const panelTitle = computed(() => {
@@ -42,12 +49,10 @@ const panelTitle = computed(() => {
   if (props.currentTab === 'font') return '字体排版'
   if (props.currentTab === 'notes') return '我的标注'
   if (props.currentTab === 'search') return '全文搜索'
-  return '书架与目录' // 修改标题
+  return '书架与目录' 
 })
 
-// 【新增】专门处理字体更新的中转函数
 const onUpdateFontFamily = (val: string) => {
-  // 这里使用 'as' 进行类型断言，解决类型不匹配报错
   emit('update:fontFamily', val as FontFamilyVal)
 }
 </script>
@@ -60,30 +65,17 @@ const onUpdateFontFamily = (val: string) => {
       
       <div class="section-bookshelf">
         <div class="section-header">
-          <span class="label">我的书架</span>
-          </div>
+          <span class="label">我的书架 ({{ books.length || 0  }})</span>
+        </div>
         <div class="books-list">
-          <div class="book-item active">
-            <div class="book-cover">📖</div>
-            <div class="book-info">
-              <div class="book-name">弱传播</div>
-              <div class="book-author">邹振东</div>
-            </div>
-          </div>
-          <div class="book-item">
-            <div class="book-cover">📘</div>
-            <div class="book-info">
-              <div class="book-name">三体全集</div>
-              <div class="book-author">刘慈欣</div>
-            </div>
-          </div>
-          <div class="book-item">
-            <div class="book-cover">📕</div>
-            <div class="book-info">
-              <div class="book-name">Vue.js 设计与实现</div>
-              <div class="book-author">霍春阳</div>
-            </div>
-          </div>
+          <BookItem 
+            v-for="book in books"
+            :key="book.id"
+            :title="book.title"
+            :isActive="currentBookId === book.id"
+            @click="emit('switchBook', book.id)"
+          />
+          <div v-if="books.length === 0" class="empty-tip">暂无书籍</div>
         </div>
       </div>
 
@@ -176,42 +168,27 @@ const onUpdateFontFamily = (val: string) => {
 
 /* --- 上部：书架区 --- */
 .section-bookshelf {
-  flex: 0 0 35%; /* 占用 35% 高度 */
+  flex: 0 0 35%; 
   display: flex;
   flex-direction: column;
-  border-bottom: 4px solid #f5f5f5; /* 粗分割线 */
+  border-bottom: 4px solid #f5f5f5; 
   min-height: 100px;
 }
 
 .books-list {
   flex: 1;
   overflow-y: auto;
-  padding: 8px 0;
+  padding: 0; /* 修改：BookItem 自己有 padding，容器去掉上下 padding 会更贴合 */
 }
 
-/* 书籍列表项样式 */
-.book-item {
-  display: flex;
-  align-items: center;
-  padding: 10px 16px;
-  cursor: pointer;
-  transition: background 0.2s;
-  gap: 12px;
-}
-.book-item:hover { background: #fafafa; }
-.book-item.active { background: #e6f7ff; border-right: 3px solid #1677ff; }
-
-.book-cover { font-size: 20px; }
-.book-info { display: flex; flex-direction: column; gap: 2px; }
-.book-name { font-size: 13px; font-weight: 500; color: #333; }
-.book-author { font-size: 11px; color: #999; }
+/* 4. 【修改】删除了原有的 .book-item 相关样式，因为已经在 BookItem.vue 里了 */
 
 /* --- 下部：目录区 --- */
 .section-toc {
-  flex: 1; /* 占据剩余高度 */
+  flex: 1; 
   display: flex;
   flex-direction: column;
-  min-height: 0; /* 关键：防止 flex 子项溢出 */
+  min-height: 0; 
 }
 
 .toc-list-container {
@@ -233,5 +210,5 @@ const onUpdateFontFamily = (val: string) => {
   align-items: center;
 }
 
-.empty-toc { padding: 20px; color: #999; text-align: center; font-size: 12px; }
+.empty-toc, .empty-tip { padding: 20px; color: #999; text-align: center; font-size: 12px; }
 </style>
