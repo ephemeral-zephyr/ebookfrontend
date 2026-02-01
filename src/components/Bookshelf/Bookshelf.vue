@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted,computed,watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { db } from '@/db'
 import { useUserStore } from '@/stores/user'
@@ -30,12 +30,16 @@ interface DisplayBook {
 }
 
 const books = ref<DisplayBook[]>([])
-
+// 2. 获取当前用户 ID
+const currentUserId = computed(() => userStore.userInfo?.id || 0)
 const loadBooks = async () => {
   try {
-    const localBooks = await db.books.toArray()
+    const localBooks = await db.books
+    .where('userId')
+    .equals(currentUserId.value)
+    .toArray()
+    //const localBooks = await db.books.toArray()
     const bookMap = new Map<string, DisplayBook>()
-
     for (const lb of localBooks) {
       const coverUrl = lb.cover instanceof Blob 
         ? URL.createObjectURL(lb.cover) 
@@ -201,6 +205,9 @@ const getRandomColor = () => {
 
 const isColorString = (src: string) => src.startsWith('#') || src.startsWith('rgb')
 
+watch(currentUserId, () => {
+  loadBooks()
+})
 onMounted(() => loadBooks())
 </script>
 
