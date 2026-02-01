@@ -12,6 +12,9 @@ const {
   errorMsg, 
   showPassword, 
   avatarPreview,
+  // 👇 解构新增的两个
+  countdown,
+  sendEmailCode,
   handleFileChange,
   handleRegister 
 } = useRegister()
@@ -47,6 +50,27 @@ const {
           <input v-model="form.email" type="email" placeholder="example@mail.com" class="flat-input">
         </div>
         
+        <div class="input-group">
+          <label class="input-label">邮箱验证码</label>
+          <div class="captcha-wrapper">
+            <input 
+              v-model="form.code" 
+              type="text" 
+              placeholder="查看邮件输入6位数字" 
+              class="flat-input captcha-input"
+              maxlength="6"
+            >
+            
+            <button 
+              class="btn-send-code"
+              :disabled="countdown > 0 || !form.email"
+              @click.prevent="sendEmailCode" 
+            >
+              {{ countdown > 0 ? `${countdown}s后重发` : '获取验证码' }}
+            </button>
+          </div>
+        </div>
+
         <div class="input-group">
           <label class="input-label">密码</label>
           <div class="password-wrapper">
@@ -105,4 +129,26 @@ const {
 .avatar-placeholder .text { font-size: 10px; margin-top: 2px;}
 .login-link { text-align: center; font-size: 14px; color: #666; margin-top: 10px; }
 .login-link a { color: #333; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.btn-send-code {
+  height: 42px;
+  width: 100px;
+  background: #fff;
+  border: 1px solid #333;
+  color: #333;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  margin-left: 10px;
+  transition: all 0.2s;
+}
+.btn-send-code:hover:not(:disabled) {
+  background: #333;
+  color: #fff;
+}
+.btn-send-code:disabled {
+  border-color: #ddd;
+  color: #999;
+  cursor: not-allowed;
+  background: #f5f5f5;
+}
 </style>

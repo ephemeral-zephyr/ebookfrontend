@@ -13,11 +13,13 @@ export const useUserStore = defineStore('user', () => {
   // 2. 初始化时给一个默认 ID (0 表示未登录/访客)
   const userInfo = ref<UserInfo>({ id: 0, username: '' })
 
-  const login = async (username: string, password: string) => {
+  const login = async (username: string, password: string,code: string) => {
     try {
+      // 后端 UserLoginDTO 需要加 code 字段，或者这里改 URL传参
+      // 建议后端 DTO 加字段，这里直接传对象
       // 1. 【修改】路径改为 /api/user/login
       // 注意：这里 res 已经是 response.data (即后端返回的 Result 对象)
-      const res: any = await http.post('/api/user/login', { username, password })
+      const res: any = await http.post('/api/user/login', { username, password,code })
       
       // 2. 【修改】从 res.data 中提取 token 和 username
       const data = res.data 
@@ -44,12 +46,13 @@ export const useUserStore = defineStore('user', () => {
   //   // 3. 【修改】路径改为 /api/user/register
   //   await http.post('/api/user/register', { username, password })
   // }
-  const register = async (username: string, password: string, email: string, avatarFile: File | null) => {
+  const register = async (username: string, password: string, email: string, avatarFile: File | null, code: string) => {
     // 1. 使用 FormData 构建数据，因为包含文件
     const formData = new FormData()
     formData.append('username', username)
     formData.append('password', password)
     formData.append('email', email)
+    formData.append('code', code) // 👈 追加 code
     if (avatarFile) {
       formData.append('avatar', avatarFile)
     }
