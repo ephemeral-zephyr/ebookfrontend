@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick, watch, onMounted, onBeforeUnmount,computed } from 'vue'
+import { ref, nextTick, watch, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { db } from '@/db' 
 import { useReader } from '@/composables/useReader'
@@ -9,6 +9,7 @@ import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
 import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' 
 import EpubViewer from '@/components/Reader/EpubViewer.vue'
+import UserProfile from '@/components/User/UserProfile.vue'
 import type { SidebarBook } from '@/composables/types'
 
 // --- 路由与状态 ---
@@ -17,15 +18,15 @@ const router = useRouter()
 const reader = useReader()
 const userStore = useUserStore()
 
-// 获取当前用户ID (如果没有登录，给一个默认值 0 或 'guest')
 const currentUserId = computed(() => userStore.userInfo?.id || 0)
-// 视图模式
-const viewMode = ref<'shelf' | 'reader'>('shelf')
 
-// 【新增】书架列表数据
+// 1. 【修改】viewMode 增加 'profile' 状态，并删除 isProfileOpen
+const viewMode = ref<'shelf' | 'reader' | 'profile'>('shelf')
+
+// 书架列表数据
 const booksList = ref<SidebarBook[]>([])
 
-// --- 1. 【新增】加载书架列表逻辑 ---
+// 加载书架列表逻辑 (保持不变)
 const loadBooksList = async () => {
   try {
     const books = await db.books
@@ -33,11 +34,9 @@ const loadBooksList = async () => {
       .equals(currentUserId.value)
       .toArray()
     booksList.value = books.map(b => {
-      // 简单处理封面，虽然现在只显示标题，但为了数据完整性还是转一下
       const coverUrl = b.cover instanceof Blob 
         ? URL.createObjectURL(b.cover) 
         : (b.cover as string)
-
       return {
         id: b.id!,
         title: b.title,
@@ -50,8 +49,6 @@ const loadBooksList = async () => {
   }
 }
 
-
-
 // --- 核心逻辑：根据 ID 加载书籍 ---
 const loadBookFromRoute = async () => {
   const bookId = Number(route.params.id)
@@ -59,15 +56,13 @@ const loadBookFromRoute = async () => {
   // A. 如果 URL 里没有 ID，显示书架
   if (!bookId) {
     viewMode.value = 'shelf'
-    // 即使在书架界面，也可以预加载侧边栏列表
     loadBooksList()
     return
   }
 
   // B. 如果有 ID，进入阅读模式
-  viewMode.value = 'reader'
+  viewMode.value = 'reader' // 这里会自动覆盖掉 'profile' 状态
   
-  // 确保侧边栏列表有数据
   if (booksList.value.length === 0) {
     await loadBooksList()
   }
@@ -75,46 +70,64 @@ const loadBookFromRoute = async () => {
   await nextTick() 
 
   try {
-    // 查本地 DB
     const book = await db.books.get(bookId)
-    
     if (book && book.data) {
-      // 初始化阅读器
       const arrayBuffer = await book.data.arrayBuffer()
       await reader.init('viewer', bookId, arrayBuffer)
     } else {
-      console.warn('未找到该书籍，可能已被删除')
       router.replace('/') 
     }
   } catch (e) {
-    console.error('加载书籍失败', e)
-    alert('书籍加载出错')
     router.replace('/')
   }
 }
 
-// --- 监听路由变化 ---
-watch(
-  () => route.params.id,
-  (newId) => {
-    loadBookFromRoute()
-  },
-  { immediate: true }
-)
+// 打开书 (点击书架里的书)
+const handleOpenBook = (id: string) => {
+  // 路由变化会触发 watch，从而调用 loadBookFromRoute 修改 viewMode
+  router.push(`/reader/${id}`)
+}
 
-// 监听用户切换，如果用户变了，重新加载书架
-watch(currentUserId, () => {
-    loadBooksList()
-    // 如果正在看书，可能还需要踢出阅读界面回到书架，视需求而定
-})
+// 2. 【修改】打开个人中心
+const handleOpenProfile = () => {
+  viewMode.value = 'profile' // 直接切换模式
+}
 
-// --- 关闭书籍 ---
+// 3. 【修改】关闭个人中心 (回到书架)
+const closeProfile = () => {
+  // 如果当前 URL 包含书籍 ID，为了逻辑统一，建议清除路由回到纯净书架
+  if (route.params.id) {
+    router.push('/')
+  } else {
+    viewMode.value = 'shelf'
+  }
+}
+
+// 4. 【修改】回到书架 (侧边栏 Home 按钮)
+const backToShelf = () => {
+  if (route.params.id) {
+    router.push('/')
+  } else {
+    viewMode.value = 'shelf'
+  }
+}
+
+// 关闭书籍 (EpubViewer 的关闭事件)
 const handleCloseBook = () => {
   reader.reset()
   router.push('/')
 }
 
-// --- 侧边栏拖拽逻辑 ---
+// --- 监听路由变化 ---
+watch(
+  () => route.params.id,
+  () => { loadBookFromRoute() },
+  { immediate: true }
+)
+
+watch(currentUserId, () => { loadBooksList() })
+
+// --- 侧边栏拖拽逻辑 (保持不变) ---
 const sidebarWidth = ref(300)
 const isResizing = ref(false)
 const startX = ref(0)
@@ -147,7 +160,7 @@ const activeTab = ref('toc')
 
 onMounted(() => {
   window.addEventListener('resize', reader.resize)
-  loadBooksList() // 初始加载
+  loadBooksList()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', reader.resize)
@@ -167,11 +180,16 @@ onBeforeUnmount(() => {
     <div class="layout-icons">
       <SidebarIcons 
         :activeTab="activeTab" 
+        :is-reading="viewMode === 'reader'"
+        :show-profile="viewMode === 'profile'" 
+        @go-home="backToShelf"
+        @open-profile="handleOpenProfile"
         @update:activeTab="val => activeTab = val" 
       />
     </div>
 
     <SidebarToc 
+      v-show="viewMode === 'reader'"
       class="layout-sidebar"
       :style="{ flexBasis: sidebarWidth + 'px' }"
       
@@ -206,11 +224,19 @@ onBeforeUnmount(() => {
       @search="reader.doSearch"
     />
 
-    <div class="resize-handle" @mousedown="startResize"></div>
+    <div v-show="viewMode === 'reader'" class="resize-handle" @mousedown="startResize"></div>
 
     <div class="layout-content">
       
-      <Bookshelf v-if="viewMode === 'shelf'" @update-list="loadBooksList" />
+      <UserProfile 
+        v-if="viewMode === 'profile'" 
+        @close="closeProfile" 
+      />
+
+      <Bookshelf 
+        v-else-if="viewMode === 'shelf'" 
+        @update-list="loadBooksList" 
+      />
 
       <EpubViewer 
         v-else-if="viewMode === 'reader'"
@@ -240,6 +266,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 样式保持不变 */
 .reader-layout {
   display: flex;
   height: 100vh;

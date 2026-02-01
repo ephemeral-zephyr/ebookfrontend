@@ -7,11 +7,13 @@ import router from '@/router'
 interface UserInfo {
   id: number
   username: string
+  email: string   // 新增
+  avatar: string  // 新增
 }
 export const useUserStore = defineStore('user', () => {
   const token = ref(localStorage.getItem('token') || '')
   // 2. 初始化时给一个默认 ID (0 表示未登录/访客)
-  const userInfo = ref<UserInfo>({ id: 0, username: '' })
+  const userInfo = ref<UserInfo>({ id: 0, username: '',email: '', avatar: '' })
 
   const login = async (username: string, password: string,code: string) => {
     try {
@@ -29,7 +31,9 @@ export const useUserStore = defineStore('user', () => {
       // 假设后端返回的数据结构是 { id: 1, username: 'admin', token: '...' }
       userInfo.value = {
         id: data.id,        // 👈 关键：这里要接收 ID
-        username: data.username
+        username: data.username,
+        email: data.email || '',     // 如果后端没传，给个空字符串兜底
+        avatar: data.avatar || ''    // 同上
       }
       //userInfo.value.username = data.username // 现在后端会返回 username 了
 
@@ -70,7 +74,7 @@ export const useUserStore = defineStore('user', () => {
 
   const logout = () => {
     token.value = ''
-    userInfo.value = { id: 0, username: '' } // 登出重置
+    userInfo.value = { id: 0, username: '' ,email: '', avatar: ''} // 登出重置
     localStorage.removeItem('token')
     router.push('/login')
   }

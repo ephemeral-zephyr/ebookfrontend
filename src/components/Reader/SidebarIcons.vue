@@ -1,11 +1,29 @@
 <script setup lang="ts">
+import { useUserStore } from '@/stores/user'
+import { useRouter } from 'vue-router'
+
+// 1. 引入 store
+const userStore = useUserStore()
+const router = useRouter()
 defineProps<{
   activeTab: string
+  isReading: boolean // 接收这个新属性，判断是否高亮主页图标
+  showProfile: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'update:activeTab', val: string): void
+  (e: 'go-home'): void // 定义回主页事件
+  (e: 'open-profile'): void // 新增事件
 }>()
+
+// 2. 处理退出逻辑
+const handleLogout = () => {
+  if (confirm('确定要退出登录吗？')) {
+    userStore.logout()
+    // logout 方法里通常已经包含了 router.push('/login')，如果没有，这里加上
+  }
+}
 </script>
 
 <template>
@@ -72,6 +90,27 @@ const emit = defineEmits<{
       </svg>
     </div>
 
+    <div 
+      class="icon-item user-btn" 
+      @click="emit('open-profile')"
+      title="个人信息"
+      :class="{ active: showProfile }" 
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+    </div>
+
+    <div 
+      class="icon-item logout-btn" 
+      @click="handleLogout"
+      title="退出登录"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+        <polyline points="16 17 21 12 16 7"></polyline>
+        <line x1="21" y1="12" x2="9" y2="12"></line>
+      </svg>
+    </div>
+
   </div>
 </template>
 
@@ -115,5 +154,32 @@ const emit = defineEmits<{
   height: 1px;
   background: #eee;
   margin: 4px 0;
+}
+
+/* 退出按钮特殊样式 */
+.logout-btn {
+  margin-top: auto; /* 👈 核心 CSS：把它推到容器最底部 */
+  color: #999;
+}
+.logout-btn:hover {
+  background: #fff1f0; /* 悬停时显示淡红色 */
+  color: #ff4d4f; /* 红色图标 */
+}
+
+.divider {
+  width: 20px;
+  height: 1px;
+  background: #eee;
+  margin: 4px 0;
+  flex-shrink: 0;
+}
+/* ... */
+.user-btn {
+  margin-top: auto; /* 关键：把用户按钮推到底部 */
+  margin-bottom: 10px; /* 和退出按钮保持一点距离 */
+}
+/* 修改 logout-btn，去掉 margin-top: auto，因为现在上面是 user-btn 在负责推 */
+.logout-btn {
+  margin-top: 0; 
 }
 </style>

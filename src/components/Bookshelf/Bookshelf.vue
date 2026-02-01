@@ -220,11 +220,11 @@ onMounted(() => loadBooks())
           {{ uploading ? '导入中...' : '导入新书' }}
         </button>
         <input type="file" ref="fileInput" accept=".epub" style="display: none" @change="handleFileUpload">
-        <div class="user-info" v-if="userStore.token">
+        <!-- <div class="user-info" v-if="userStore.token">
           <span>{{ userStore.userInfo.username }}</span>
           <button class="btn-logout" @click="userStore.logout">退出</button>
         </div>
-        <button v-else class="btn-login" @click="router.push('/login')">登录同步</button>
+        <button v-else class="btn-login" @click="router.push('/login')">登录同步</button> -->
       </div>
     </div>
 
@@ -280,7 +280,7 @@ onMounted(() => loadBooks())
 .btn-upload { background: #1677ff; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 14px; }
 .btn-upload:disabled { background: #ccc; }
 .btn-login { border: 1px solid #1677ff; color: #1677ff; padding: 8px 16px; border-radius: 6px; cursor: pointer; background: transparent; }
-.btn-logout { margin-left: 10px; font-size: 12px; color: #666; background: none; border: none; cursor: pointer; text-decoration: underline; }
+/* .btn-logout { margin-left: 10px; font-size: 12px; color: #666; background: none; border: none; cursor: pointer; text-decoration: underline; } */
 
 .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 30px; }
 .book-card { background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05); transition: transform 0.2s; position: relative; }
