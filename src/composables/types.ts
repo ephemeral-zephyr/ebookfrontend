@@ -37,8 +37,9 @@ export interface Annotation {
 }
 
 // 定义字体选项的类型
-export type FontFamilyVal = 'default' | 'hei' | 'kai' | 'song'
-
+export type FontFamilyVal = 'default' | 'hei' | 'kai' | 'song'| string
+// 允许 string 是为了兼容未来更多主题，或者显式列出所有
+export type Theme = 'light' | 'sepia' | 'dark' | 'green' | 'blue' | string
 // 定义书籍列表数据的接口 (和 Bookshelf 里展示用的类似)
 export interface SidebarBook {
   id: number

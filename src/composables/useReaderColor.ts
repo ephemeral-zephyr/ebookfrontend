@@ -3,67 +3,95 @@ import type { Rendition } from 'epubjs'
 import { db } from '@/db'
 import { useUserStore } from '@/stores/user'
 import { saveSettingsToCloud, getSettingsFromCloud } from '@/api/reader'
+import type { Theme } from '@/composables/types'
 
+const theme = ref<Theme>('light')
+const brightness = ref(1.0) // 1.0 = 最亮, 0.4 = 最暗
+let isThemesRegistered = false
+// 扩展主题列表：增加 Green (护眼) 和 Blue (极夜)
+  const THEME_LIST = {
+    light: { 
+      label: '默认', 
+      body: { color: '#222222 !important', background: '#FFFFFF !important' } 
+    },
+    sepia: { 
+      label: '羊皮纸', 
+      body: { color: '#5b4636 !important', background: '#F4ECD8 !important' } 
+    },
+    green: { 
+      label: '护眼', 
+      body: { color: '#003300 !important', background: '#C7EDCC !important' } 
+    },
+    blue: { 
+      label: '极夜', 
+      body: { color: '#B0B6C7 !important', background: '#1A233C !important' } 
+    },
+    dark: { 
+      label: '夜间', 
+      body: { color: '#999999 !important', background: '#1a1a1a !important' } 
+    }
+  }
 export function useReaderColor(getRendition: () => Rendition | null) {
-  const theme = ref<'light' | 'sepia' | 'dark'>('light')
+  
   const userStore = useUserStore()
   let syncTimer: any = null
 
-  const THEME_LIST = {
-    light: { body: { color: '#000 !important', background: '#fff !important' } },
-    sepia: { body: { color: '#5b4636 !important', background: '#f4ecd8 !important' } },
-    dark:  { body: { color: '#ccc !important', background: '#1a1a1a !important' } }
-  }
-
-  let isThemesRegistered = false
-
-  // 1. 加载
+  // 1. 加载设置
   const loadSettings = async () => {
     try {
-      // A. 本地
       let setting = await db.settings.get(1)
       if (!setting) {
         await db.settings.add({ id: 1 })
         setting = { id: 1 }
       }
 
-      // B. 云端 (利用 Font 那边可能已经拉取过一次，这里其实可以复用，但再拉一次也无妨，或者依靠本地已经被更新)
+      // 云端同步尝试
       if (userStore.token) {
          try {
            const res: any = await getSettingsFromCloud()
-           if (res.data && res.data.theme) {
-             setting.theme = res.data.theme
-             await db.settings.update(1, { theme: res.data.theme })
+           if (res.data) {
+             const cloudData = { 
+               theme: res.data.theme, 
+               // 假设云端还没存 brightness，以后可以在这里扩展
+               brightness: res.data.brightness 
+             }
+             // 合并云端数据到本地
+             if (cloudData.theme) setting.theme = cloudData.theme
+             if (cloudData.brightness) setting.brightness = cloudData.brightness
+             
+             await db.settings.update(1, cloudData)
            }
          } catch(e) { console.warn(e) }
       }
 
-      if (setting && setting.theme) {
-        theme.value = setting.theme
+      if (setting) {
+        if (setting.theme) theme.value = setting.theme as Theme
+        // 加载亮度，默认 1
+        if (setting.brightness !== undefined) brightness.value = setting.brightness
       }
     } catch (e) {
-      console.error('加载主题失败', e)
+      console.error('加载样式设置失败', e)
     }
   }
 
-  // 2. 保存
+  // 2. 保存设置
   const saveSettings = async () => {
-    // A. 存本地
-    await db.settings.update(1, { theme: theme.value })
+    const payload = { 
+      theme: theme.value,
+      brightness: brightness.value
+    }
     
-    // B. 存云端
+    await db.settings.update(1, payload)
+    
     if (userStore.token) {
       if (syncTimer) clearTimeout(syncTimer)
       syncTimer = setTimeout(async () => {
-        const fullSettings = await db.settings.get(1)
-        if (fullSettings) {
-           const { id, ...payload } = fullSettings
-           saveSettingsToCloud(payload).catch(e => console.error(e))
-        }
-      }, 1000)
+        saveSettingsToCloud(payload).catch(e => console.error(e))
+      }, 2000)
     }
   }
 
+  // 应用主题到 Epub
   const apply = () => {
     const r = getRendition()
     if (!r) return
@@ -77,8 +105,12 @@ export function useReaderColor(getRendition: () => Rendition | null) {
 
     r.themes.select(theme.value)
     
-    const bg = THEME_LIST[theme.value].body.background.replace('!important', '').trim()
-    const color = THEME_LIST[theme.value].body.color.replace('!important', '').trim()
+    // 强制更新 CSS 变量以确保背景色切换顺滑
+    // 注意：这里我们提取当前主题定义的颜色
+    // @ts-ignore
+    const targetTheme = THEME_LIST[theme.value]
+    const bg = targetTheme.body.background.replace('!important', '').trim()
+    const color = targetTheme.body.color.replace('!important', '').trim()
     
     const contents = r.getContents() as any
     const updateDom = (c: any) => {
@@ -101,13 +133,16 @@ export function useReaderColor(getRendition: () => Rendition | null) {
     if (getRendition()) apply()
   })
 
-  watch(theme, () => {
+  // 监听变化
+  watch([theme, brightness], () => {
     apply()
     saveSettings()
   })
 
   return {
     theme,
+    brightness, // 暴露亮度
+    THEME_LIST, // 暴露给 UI 用于生成列表
     apply
   }
 }

@@ -1,6 +1,9 @@
 // src/db.ts
 import Dexie, { type Table } from 'dexie';
 
+// 1. 定义更宽泛的主题类型
+type ThemeKey = 'light' | 'sepia' | 'dark' | 'green' | 'blue' | string
+
 export interface BookDB {
   id?: number;
   title: string;
@@ -34,11 +37,12 @@ export interface AnnotationDB {
 // 【新增】设置表接口
 export interface SettingsDB {
   id: number; // 固定为 1
-  theme?: 'light' | 'sepia' | 'dark';
+  theme?: ThemeKey;
   fontFamily?: string;
   fontSize?: number;
   lineHeight?: number;
   fontWeight?: number;
+  brightness?: number    // 👈 新增这里：支持亮度
   viewMode?: 'single' | 'double';
 }
 

@@ -6,14 +6,14 @@ import BookItem from '@/components/Reader/BookItem.vue'
 import SidebarFont from '@/components/Reader/SidebarFont.vue'
 import SidebarNotes from '@/components/Reader/SidebarNotes.vue'
 import SidebarSearch from '@/components/Reader/SidebarSearch.vue'
-import type { TocItem as TocItemType, Annotation, FontFamilyVal,SidebarBook } from '@/composables/types'
+import type { TocItem as TocItemType, Annotation, FontFamilyVal,SidebarBook,Theme } from '@/composables/types'
 import type { SearchResult } from '@/composables/useReaderSearch'
 
 const props = defineProps<{
   toc: TocItemType[]
   activeHref: string
   currentTab: string
-  theme: 'light' | 'sepia' | 'dark'
+  theme: Theme
   fontSize: number
   fontFamily: FontFamilyVal
   lineHeight: number

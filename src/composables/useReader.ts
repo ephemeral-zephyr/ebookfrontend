@@ -18,7 +18,7 @@ export function useReader() {
     core.book as any,
     core.locationsReady
   )
-  
+ 
   const color = useReaderColor(() => core.rendition.value)
   const font = useReaderFont(() => core.rendition.value)
   const search = useReaderSearch(() => core.book.value as any)
@@ -80,7 +80,12 @@ export function useReader() {
     lineHeight: font.lineHeight,
     fontWeight: font.fontWeight,
     viewMode: font.viewMode,
+    
+    // --- 颜色与主题相关 (修改部分) ---
     theme: color.theme,
+    brightness: color.brightness,       // 👈 新增：导出亮度状态
+    themeList: color.THEME_LIST,        // 👈 新增：导出主题列表常量
+    // -----------------------------
 
     searchResults: search.searchResults,
     isSearching: search.isSearching,

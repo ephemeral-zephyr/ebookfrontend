@@ -143,6 +143,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="reader-layout" :class="{ 'resizing': isResizing }">
+
+    <Teleport to="body">
+      <div 
+        class="brightness-overlay"
+        :style="{ opacity: 1 - (reader.brightness.value || 1) }"
+      ></div>
+    </Teleport>
     
     <div class="layout-icons">
       <SidebarIcons 
