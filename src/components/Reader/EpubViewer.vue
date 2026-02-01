@@ -39,7 +39,24 @@ const onWheel = (e: WheelEvent) => {
 let lastWidth = 0
 let lastHeight = 0
 
+const onKeyDown = (e: KeyboardEvent) => {
+  // 防止在输入框或其他组件里打字时触发翻页（虽然这里是阅读器，保险起见）
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
 
+  switch (e.key) {
+    case 'ArrowLeft':  // 左箭头
+    case 'ArrowUp':    // 上箭头 (可选)
+      e.preventDefault() // 防止默认滚动
+      emit('prev')
+      break
+    case 'ArrowRight': // 右箭头
+    case 'ArrowDown':  // 下箭头 (可选)
+    case ' ':          // 空格键
+      e.preventDefault()
+      emit('next')
+      break
+  }
+}
 
 onMounted(() => {
   if (viewerContainer.value) {
@@ -66,7 +83,19 @@ onMounted(() => {
     }, 200)) // 200ms 防抖
     
     resizeObserver.observe(viewerContainer.value)
+
   }
+
+ // 3. 【新增】添加全局键盘监听
+  // 因为 useEpubCore 已经把 iframe 里的事件转发到 window 了，所以这里监听 window 即可
+  window.addEventListener('keydown', onKeyDown)
+})
+
+onBeforeUnmount(() => {
+  if (resizeObserver) resizeObserver.disconnect()
+  
+  // 4. 【新增】移除监听，防止内存泄漏
+  window.removeEventListener('keydown', onKeyDown)
 })
 
 onBeforeUnmount(() => {
