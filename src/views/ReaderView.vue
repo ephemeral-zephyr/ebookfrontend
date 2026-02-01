@@ -110,6 +110,7 @@ watch(currentUserId, () => {
 
 // --- 关闭书籍 ---
 const handleCloseBook = () => {
+  reader.reset()
   router.push('/')
 }
 

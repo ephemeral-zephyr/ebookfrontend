@@ -287,7 +287,7 @@ onMounted(() => loadBooks())
 .book-card:hover { transform: translateY(-5px); box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
 
 .cover-wrapper { position: relative; height: 220px; background: #f7f7f7; overflow: hidden; }
-.book-cover { width: 100%; height: 100%; object-fit: cover; }
+.book-cover { width: 100%; height: 100%; object-fit: contain; }
 .color-cover { display: flex; align-items: center; justify-content: center; font-size: 32px; color: rgba(0,0,0,0.3); font-weight: bold; }
 
 .hover-mask { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.3s; gap: 10px; }

@@ -95,7 +95,14 @@ const onUpdateFontFamily = (val: string) => {
               @select="emit('select', $event)"
             />
           </template>
-          <div v-else class="empty-toc">目录加载中...</div>
+
+          <div v-else-if="currentBookId" class="empty-toc">
+            目录加载中...
+          </div>
+
+          <div v-else class="empty-toc">
+            
+          </div>
         </div>
       </div>
     

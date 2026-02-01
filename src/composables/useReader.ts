@@ -103,7 +103,8 @@ export function useReader() {
     confirmSelection: notes.confirmSelection,
     copySelection: notes.copyText,
     deleteSelection: notes.deleteCurrentSelection,
-    editNote: notes.editCurrentNote
+    editNote: notes.editCurrentNote,
 
+    reset: core.resetState,
   }
 }

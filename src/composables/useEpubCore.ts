@@ -31,6 +31,25 @@ export function useEpubCore() {
     }
   }
 
+  // ✅✅✅ 1. 新增 resetState 方法
+  const resetState = () => {
+    // 销毁旧实例
+    if (book.value) {
+      try {
+        book.value.destroy()
+      } catch (e) {
+        console.warn('Reset destroy error:', e)
+      }
+    }
+    // 彻底清空所有状态
+    book.value = null
+    rendition.value = null
+    toc.value = []         // 👈 关键：清空目录
+    activeHref.value = ''
+    locationsReady.value = false
+    metadata.value = null
+  }
+
   const handleWheel = (e: WheelEvent) => {
     if (e.deltaY > 0) {
       rendition.value.next()
@@ -155,6 +174,7 @@ export function useEpubCore() {
     initBook,
     bindRelocated,
     syncCurrentHref,
-    resize
+    resize,
+    resetState
   }
 }
