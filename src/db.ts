@@ -43,6 +43,8 @@ export interface SettingsDB {
   lineHeight?: number;
   fontWeight?: number;
   brightness?: number    // 👈 新增这里：支持亮度
+  customBackgroundColor?: string
+  customTextColor?: string
   viewMode?: 'single' | 'double';
 }
 

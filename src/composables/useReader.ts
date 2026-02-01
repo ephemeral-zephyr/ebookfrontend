@@ -85,6 +85,8 @@ export function useReader() {
     theme: color.theme,
     brightness: color.brightness,       // 👈 新增：导出亮度状态
     themeList: color.THEME_LIST,        // 👈 新增：导出主题列表常量
+    customBackgroundColor: color.customBackgroundColor,
+    customTextColor: color.customTextColor,
     // -----------------------------
 
     searchResults: search.searchResults,
@@ -102,5 +104,6 @@ export function useReader() {
     copySelection: notes.copyText,
     deleteSelection: notes.deleteCurrentSelection,
     editNote: notes.editCurrentNote
+
   }
 }

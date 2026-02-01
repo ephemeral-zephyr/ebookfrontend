@@ -24,7 +24,7 @@ const brightness = reader.brightness
 // 解析颜色用于预览文字 (辅助函数)
 // 将 "!important" 去掉
 const cleanColor = (colorStr: string) => colorStr.replace('!important', '').trim()
-
+const switchToCustom = () => {reader.theme.value = 'custom'}
 </script>
 
 <template>
@@ -81,9 +81,51 @@ const cleanColor = (colorStr: string) => colorStr.replace('!important', '').trim
             ✓
           </div>
         </div>
+        <div 
+          class="color-item custom-btn"
+          :class="{ active: reader.theme.value === 'custom' }"
+          @click="switchToCustom"
+          title="自定义颜色"
+        >
+          <span class="preview-text">🎨</span>
+          <div v-if="reader.theme.value === 'custom'" class="check-badge">✓</div>
+        </div>
       </div>
     </div>
 
+    <div v-if="reader.theme.value === 'custom'" class="control-group custom-pickers">
+       
+       <div class="picker-row">
+         <label class="row-label">背景颜色</label>
+         <div class="color-input-group">
+            <div class="color-swatch-wrapper" :style="{ backgroundColor: reader.customBackgroundColor.value }">
+              <input 
+                type="color" 
+                v-model="reader.customBackgroundColor.value" 
+                @input="switchToCustom"
+                class="native-color-input"
+              >
+            </div>
+            <span class="hex-code">{{ reader.customBackgroundColor.value.toUpperCase() }}</span>
+         </div>
+       </div>
+
+       <div class="picker-row">
+         <label class="row-label">文字颜色</label>
+         <div class="color-input-group">
+            <div class="color-swatch-wrapper" :style="{ backgroundColor: reader.customTextColor.value }">
+              <input 
+                type="color" 
+                v-model="reader.customTextColor.value" 
+                @input="switchToCustom"
+                class="native-color-input"
+              >
+            </div>
+            <span class="hex-code">{{ reader.customTextColor.value.toUpperCase() }}</span>
+         </div>
+       </div>
+
+    </div>
   </div>
 </template>
 
@@ -214,5 +256,87 @@ const cleanColor = (colorStr: string) => colorStr.replace('!important', '').trim
   pointer-events: none; /* 关键：允许点击穿透 */
   z-index: 9999;
   transition: opacity 0.1s ease; /* 调整亮度的过渡 */
+}
+/* 自定义取色器区域 - 现代风格优化 */
+.custom-pickers {
+  background: #f8f9fa;
+  border: 1px solid #eee;
+  padding: 16px;
+  border-radius: 12px;
+  margin-top: 20px;
+  animation: slideDown 0.3s ease;
+}
+
+.picker-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.picker-row:last-child {
+  margin-bottom: 0;
+}
+
+.row-label {
+  font-size: 14px;
+  color: #555;
+  font-weight: 500;
+}
+
+/* 右侧组合：色块 + 文字 */
+.color-input-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  padding: 6px 10px;
+  border-radius: 20px;     /* 胶囊形状 */
+  border: 1px solid #e0e0e0;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+  transition: border-color 0.2s;
+}
+
+.color-input-group:hover {
+  border-color: #1677ff;
+}
+
+/* 圆形色块容器 */
+.color-swatch-wrapper {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(0,0,0,0.1); /* 淡淡的边框防止白色背景看不见 */
+  overflow: hidden;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* 核心技巧：让原生 input 变透明并充满父容器 */
+.native-color-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;      /* 完全透明 */
+  padding: 0;
+  border: none;
+  cursor: pointer;
+}
+
+/* 十六进制文字 */
+.hex-code {
+  font-family: 'Monaco', 'Consolas', monospace;
+  font-size: 13px;
+  color: #666;
+  width: 60px;     /* 固定宽度防止跳动 */
+  text-align: center;
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 </style>

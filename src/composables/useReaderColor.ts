@@ -8,6 +8,9 @@ import type { Theme } from '@/composables/types'
 const theme = ref<Theme>('light')
 const brightness = ref(1.0) // 1.0 = 最亮, 0.4 = 最暗
 let isThemesRegistered = false
+// 2. 新增：自定义颜色的全局状态 (默认给一组舒适的颜色)
+const customBackgroundColor = ref('#FAF9DE') // 杏仁黄
+const customTextColor = ref('#555555')       // 深灰
 // 扩展主题列表：增加 Green (护眼) 和 Blue (极夜)
   const THEME_LIST = {
     light: { 
@@ -53,7 +56,10 @@ export function useReaderColor(getRendition: () => Rendition | null) {
              const cloudData = { 
                theme: res.data.theme, 
                // 假设云端还没存 brightness，以后可以在这里扩展
-               brightness: res.data.brightness 
+               brightness: res.data.brightness, 
+               // 3. 同步云端自定义颜色
+               customBackgroundColor: res.data.customBackgroundColor,
+               customTextColor: res.data.customTextColor
              }
              // 合并云端数据到本地
              if (cloudData.theme) setting.theme = cloudData.theme
@@ -68,6 +74,9 @@ export function useReaderColor(getRendition: () => Rendition | null) {
         if (setting.theme) theme.value = setting.theme as Theme
         // 加载亮度，默认 1
         if (setting.brightness !== undefined) brightness.value = setting.brightness
+        // 4. 加载本地自定义颜色
+        if (setting.customBackgroundColor) customBackgroundColor.value = setting.customBackgroundColor
+        if (setting.customTextColor) customTextColor.value = setting.customTextColor
       }
     } catch (e) {
       console.error('加载样式设置失败', e)
@@ -78,7 +87,10 @@ export function useReaderColor(getRendition: () => Rendition | null) {
   const saveSettings = async () => {
     const payload = { 
       theme: theme.value,
-      brightness: brightness.value
+      brightness: brightness.value,
+      // 5. 保存自定义颜色
+      customBackgroundColor: customBackgroundColor.value,
+      customTextColor: customTextColor.value
     }
     
     await db.settings.update(1, payload)
@@ -100,17 +112,39 @@ export function useReaderColor(getRendition: () => Rendition | null) {
       Object.entries(THEME_LIST).forEach(([name, style]) => {
         r.themes.register(name, style)
       })
+      
       isThemesRegistered = true
     }
+
+    
 
     r.themes.select(theme.value)
     
     // 强制更新 CSS 变量以确保背景色切换顺滑
     // 注意：这里我们提取当前主题定义的颜色
     // @ts-ignore
-    const targetTheme = THEME_LIST[theme.value]
-    const bg = targetTheme.body.background.replace('!important', '').trim()
-    const color = targetTheme.body.color.replace('!important', '').trim()
+    //const targetTheme = THEME_LIST[theme.value]
+    let bg, color
+    
+    // 6. 核心逻辑：判断是预设还是自定义
+    if (theme.value === 'custom') {
+        // 自定义模式：直接使用 ref 的值
+        bg = customBackgroundColor.value
+        color = customTextColor.value
+        // 注册一个名为 custom 的主题
+        r.themes.register('custom', { 
+            body: { 
+                'background-color': `${bg} !important`,
+                'color': `${color} !important` 
+            } 
+        })
+    } else {
+        // 预设模式
+        // @ts-ignore
+        const targetTheme = THEME_LIST[theme.value] || THEME_LIST['light']
+        bg = targetTheme.body.background.replace('!important', '').trim()
+        color = targetTheme.body.color.replace('!important', '').trim()
+    }
     
     const contents = r.getContents() as any
     const updateDom = (c: any) => {
@@ -134,7 +168,7 @@ export function useReaderColor(getRendition: () => Rendition | null) {
   })
 
   // 监听变化
-  watch([theme, brightness], () => {
+  watch([theme, brightness, customBackgroundColor, customTextColor], () => {
     apply()
     saveSettings()
   })
@@ -143,6 +177,8 @@ export function useReaderColor(getRendition: () => Rendition | null) {
     theme,
     brightness, // 暴露亮度
     THEME_LIST, // 暴露给 UI 用于生成列表
+    customBackgroundColor, // 导出
+    customTextColor,       // 导出
     apply
   }
 }
