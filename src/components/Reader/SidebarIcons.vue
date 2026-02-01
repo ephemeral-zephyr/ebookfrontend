@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { useRouter } from 'vue-router'
+import { useReader } from '@/composables/useReader' // 1. 引入 reader
 
 // 1. 引入 store
 const userStore = useUserStore()
 const router = useRouter()
+const reader = useReader() // 获取 reader 实例
 defineProps<{
   activeTab: string
   isReading: boolean // 接收这个新属性，判断是否高亮主页图标
@@ -16,6 +19,15 @@ const emit = defineEmits<{
   (e: 'go-home'): void // 定义回主页事件
   (e: 'open-profile'): void // 新增事件
 }>()
+
+// 2. 计算当前是否为深色模式 (dark 或 blue 都算深色)
+const isDark = computed(() => ['dark', 'blue'].includes(reader.theme.value))
+
+// 3. 切换逻辑
+const toggleTheme = () => {
+  // 如果是深色，切回 light；如果是浅色，切去 dark
+  reader.theme.value = isDark.value ? 'light' : 'dark'
+}
 
 // 2. 处理退出逻辑
 const handleLogout = () => {
@@ -91,6 +103,16 @@ const handleLogout = () => {
     </div>
 
     <div 
+      class="icon-item theme-btn" 
+      @click="toggleTheme"
+      :title="isDark ? '切换到日间模式' : '切换到夜间模式'"
+    >
+      <svg v-if="isDark" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+      
+      <svg v-else xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+    </div>
+
+    <div 
       class="icon-item user-btn" 
       @click="emit('open-profile')"
       title="个人信息"
@@ -117,13 +139,16 @@ const handleLogout = () => {
 <style scoped>
 .sidebar-icons {
   height: 100%;
-  background: #fff;
-  border-right: 1px solid #eee;
+  /* background: #fff; <-- 删除 */
+  background: var(--surface-bg); /* ✅ 跟随主题 */
+  /* border-right: 1px solid #eee; <-- 删除 */
+  border-right: 1px solid var(--border-color); /* ✅ */
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 16px; /* 稍微增加顶部间距 */
-  gap: 8px; /* 使用 gap 控制间距 */
+  padding-top: 16px;
+  gap: 8px;
+  box-sizing: border-box; /* 建议加上，防止 padding 撑大宽度 */
 }
 
 .icon-item {
@@ -132,54 +157,65 @@ const handleLogout = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #888; /* 默认颜色浅一点，显高级 */
+  /* color: #888; <-- 删除 */
+  color: var(--text-secondary); /* ✅ 默认图标颜色 */
   cursor: pointer;
   border-radius: 8px;
   transition: all 0.2s ease;
+  flex-shrink: 0;
 }
 
 .icon-item:hover {
-  background: #f5f5f5;
-  color: #333;
+  /* background: #f5f5f5; <-- 删除 */
+  background: var(--hover-bg); /* ✅ */
+  /* color: #333; <-- 删除 */
+  color: var(--text-primary); /* ✅ */
 }
 
 .icon-item.active {
-  background: #e6f7ff;
-  color: #1677ff;
+  /* background: #e6f7ff; <-- 删除 */
+  background: var(--active-bg); /* ✅ 激活背景色 */
+  /* color: #1677ff; <-- 删除 */
+  color: var(--active-text); /* ✅ 激活图标色 */
 }
 
-/* 分割线，把功能区(目录/搜索/标注)和设置区(颜色/字体)分开 */
+/* 分割线 */
 .divider {
   width: 20px;
   height: 1px;
-  background: #eee;
-  margin: 4px 0;
-}
-
-/* 退出按钮特殊样式 */
-.logout-btn {
-  margin-top: auto; /* 👈 核心 CSS：把它推到容器最底部 */
-  color: #999;
-}
-.logout-btn:hover {
-  background: #fff1f0; /* 悬停时显示淡红色 */
-  color: #ff4d4f; /* 红色图标 */
-}
-
-.divider {
-  width: 20px;
-  height: 1px;
-  background: #eee;
+  /* background: #eee; <-- 删除 */
+  background: var(--border-color); /* ✅ */
   margin: 4px 0;
   flex-shrink: 0;
 }
-/* ... */
-.user-btn {
-  margin-top: auto; /* 关键：把用户按钮推到底部 */
-  margin-bottom: 10px; /* 和退出按钮保持一点距离 */
+
+/* 日夜切换按钮 */
+.theme-btn {
+  margin-top: auto; /* 核心布局：推到底部 */
+  color: #faad14; /* 金色 (太阳/月亮)，这个颜色在深色背景也清晰，可以保留 */
 }
-/* 修改 logout-btn，去掉 margin-top: auto，因为现在上面是 user-btn 在负责推 */
+.theme-btn:hover {
+  /* background: #fffbe6; */
+  background: rgba(250, 173, 20, 0.1); /* ✅ 改为透明度背景，适应深色模式 */
+  color: #d48806;
+}
+
+/* 个人中心按钮 */
+.user-btn {
+  margin-top: 0;
+  margin-bottom: 0px; 
+}
+
+/* 退出按钮 */
 .logout-btn {
-  margin-top: 0; 
+  margin-top: 0;
+  /* color: #999; */
+  color: var(--text-secondary); /* ✅ */
+  margin-bottom: 8px;
+}
+.logout-btn:hover {
+  /* background: #fff1f0; */
+  background: rgba(255, 77, 79, 0.1); /* ✅ 改为透明度背景，适应深色模式 */
+  color: #ff4d4f; /* 红色图标保持不变 */
 }
 </style>

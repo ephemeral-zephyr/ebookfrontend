@@ -77,25 +77,55 @@ onUnmounted(() => {
 <style scoped>
 /* 样式稍作调整，让布局更通用 */
 .selection-menu {
-  position: fixed; z-index: 1000; background: #fff;
-  border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  position: fixed; 
+  z-index: 1000; 
+  /* background: #fff; <-- 删除 */
+  background: var(--surface-bg); /* ✅ 跟随主题 */
+  border-radius: 8px; 
+  /* box-shadow: 0 4px 12px rgba(0,0,0,0.15); <-- 删除 */
+  box-shadow: var(--card-shadow); /* ✅ 跟随主题阴影 */
+  /* 如果夜间阴影不够明显，可以手动加强一下边框 */
+  border: 1px solid var(--border-color); /* ✅ 加上边框更稳妥 */
+  
   padding: 8px;
-  transform: translate(-50%, -100%); margin-top: -10px;
+  transform: translate(-50%, -100%); 
+  margin-top: -10px;
 }
+
 .menu-content { display: flex; align-items: center; gap: 8px; }
 
 .color-row { display: flex; gap: 6px; }
+
 .color-dot {
-  width: 20px; height: 20px; border-radius: 50%; cursor: pointer;
-  border: 1px solid rgba(0,0,0,0.1); transition: transform 0.2s;
+  width: 20px; 
+  height: 20px; 
+  border-radius: 50%; 
+  cursor: pointer;
+  border: 1px solid rgba(0,0,0,0.1); /* 这个边框保持半透明即可，适配深浅色 */
+  transition: transform 0.2s;
 }
 .color-dot:hover { transform: scale(1.2); }
 
-.divider { width: 1px; height: 16px; background: #eee; }
+.divider { 
+  width: 1px; 
+  height: 16px; 
+  /* background: #eee; <-- 删除 */
+  background: var(--border-color); /* ✅ */
+}
 
 .action-btn {
-  padding: 4px 8px; cursor: pointer; border-radius: 4px; font-size: 13px;
-  display: flex; align-items: center; gap: 4px;
+  padding: 4px 8px; 
+  cursor: pointer; 
+  border-radius: 4px; 
+  font-size: 13px;
+  display: flex; 
+  align-items: center; 
+  gap: 4px;
+  /* 增加文字颜色定义 */
+  color: var(--text-primary); /* ✅ */
 }
-.action-btn:hover { background: #f5f5f5; }
+.action-btn:hover { 
+  /* background: #f5f5f5; <-- 删除 */
+  background: var(--hover-bg); /* ✅ */
+}
 </style>

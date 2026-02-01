@@ -122,16 +122,21 @@ const handleSelect = (href: string) => {
   padding: 8px 12px;
   cursor: pointer;
   font-size: 14px;
-  color: #444;
+  /* color: #444; <-- 删除 */
+  color: var(--text-primary); /* ✅ 跟随主题文字色 */
+  transition: background-color 0.2s, color 0.2s; /* 添加过渡 */
 }
 
 .toc-label:hover {
-  background: #f5f5f5;
+  /* background: #f5f5f5; <-- 删除 */
+  background: var(--hover-bg); /* ✅ 跟随主题悬停色 */
 }
 
 .toc-label.active {
-  color: #1677ff;
-  background: #e6f0ff;
+  /* color: #1677ff; */
+  color: var(--active-text); /* ✅ 激活态文字色 */
+  /* background: #e6f0ff; */
+  background: var(--active-bg); /* ✅ 激活态背景色 */
   font-weight: 600;
 }
 
@@ -148,13 +153,15 @@ const handleSelect = (href: string) => {
 }
 
 .arrow-container:hover {
-  background: rgba(0, 0, 0, 0.05);
+  /* background: rgba(0, 0, 0, 0.05); */
+  background: var(--hover-bg); /* ✅ 使用统一的悬停背景 */
 }
 
 .arrow {
   font-size: 10px;
   transition: transform 0.2s ease;
-  color: #999;
+  /* color: #999; */
+  color: var(--text-secondary); /* ✅ 次要文字颜色 */
 }
 
 .arrow.open {

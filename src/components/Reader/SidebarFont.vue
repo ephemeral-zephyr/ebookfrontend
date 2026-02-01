@@ -225,39 +225,213 @@ const ArrowIcon = () => h('svg', {
 
 <style scoped>
 /* 保持原有基础样式 */
-.sidebar-font { height: 100%; background: #fff; display: flex; flex-direction: column; font-size: 13px; color: #333; }
-.header-area { padding: 16px 16px 0 16px; border-bottom: 1px solid #f0f0f0; }
-.main-title { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
-.scope-tabs { display: flex; gap: 20px; }
-.tab-item { padding-bottom: 8px; cursor: pointer; color: #999; font-weight: 500; border-bottom: 2px solid transparent; transition: all 0.2s; }
-.tab-item.active { color: #333; border-bottom-color: #333; }
-.panel-toggle { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #fafafa; cursor: pointer; border-bottom: 1px solid #eee; user-select: none; }
-.panel-label { font-weight: 600; font-size: 13px; color: #555; }
-.arrow-icon { transition: transform 0.2s; color: #999; transform-origin: center; }
-.arrow-icon.rotated { transform: rotate(180deg); }
-.settings-content { padding: 16px; display: flex; flex-direction: column; gap: 20px; }
-.setting-row { display: flex; align-items: center; justify-content: space-between; height: 32px; }
-.setting-row label { color: #666; font-size: 13px; min-width: 60px; }
-.control-box, .control-group { display: flex; align-items: center; justify-content: flex-end; flex: 1; }
-.styled-select { width: 100px; height: 28px; border: 1px solid #ddd; border-radius: 4px; color: #333; padding: 0 4px; outline: none; background: #fff; font-size: 12px; cursor: pointer; }
-.styled-select:focus { border-color: #1677ff; }
-.styled-input { width: 98px; height: 26px; border: 1px solid #ddd; border-radius: 4px; padding: 0 8px; color: #333; font-size: 12px; outline: none; background: #fff; }
-.styled-input:read-only { background: #f9f9f9; color: #666; }
-.control-group { gap: 4px; }
-.btn-step { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: 1px solid #ddd; background: #fff; border-radius: 4px; cursor: pointer; color: #555; transition: all 0.1s; }
-.btn-step:hover { background: #f0f0f0; border-color: #ccc; }
-.btn-step:active { background: #e5e5e5; }
-.value-display { width: 40px; text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 500; color: #333; }
-.btn-reset { width: 24px; height: 24px; border: none; background: transparent; color: #999; cursor: pointer; display: flex; align-items: center; justify-content: center; margin-left: 4px; border-radius: 4px; padding: 0; }
-.btn-reset:hover { background: #f0f0f0; color: #666; }
+.sidebar-font { 
+  height: 100%; 
+  /* background: #fff; <-- 删除 */
+  background: var(--surface-bg); /* ✅ 跟随主题 */
+  display: flex; 
+  flex-direction: column; 
+  font-size: 13px; 
+  /* color: #333; <-- 删除 */
+  color: var(--text-primary); /* ✅ */
+}
 
-/* --- 新增：字号输入框样式 --- */
+.header-area { 
+  padding: 16px 16px 0 16px; 
+  /* border-bottom: 1px solid #f0f0f0; <-- 删除 */
+  border-bottom: 1px solid var(--border-color); /* ✅ */
+}
+
+.main-title { 
+  font-size: 16px; 
+  font-weight: 600; 
+  margin-bottom: 12px; 
+  color: var(--text-primary); /* ✅ */
+}
+
+.scope-tabs { display: flex; gap: 20px; }
+
+.tab-item { 
+  padding-bottom: 8px; 
+  cursor: pointer; 
+  /* color: #999; <-- 删除 */
+  color: var(--text-secondary); /* ✅ */
+  font-weight: 500; 
+  border-bottom: 2px solid transparent; 
+  transition: all 0.2s; 
+}
+
+.tab-item.active { 
+  /* color: #333; */
+  color: var(--text-primary); /* ✅ */
+  /* border-bottom-color: #333; */
+  border-bottom-color: var(--text-primary); /* ✅ */
+}
+
+.panel-toggle { 
+  display: flex; 
+  align-items: center; 
+  justify-content: space-between; 
+  padding: 12px 16px; 
+  /* background: #fafafa; <-- 删除 */
+  background: var(--hover-bg); /* ✅ 折叠面板背景 */
+  cursor: pointer; 
+  /* border-bottom: 1px solid #eee; <-- 删除 */
+  border-bottom: 1px solid var(--border-color); /* ✅ */
+  user-select: none; 
+}
+
+.panel-label { 
+  font-weight: 600; 
+  font-size: 13px; 
+  /* color: #555; <-- 删除 */
+  color: var(--text-primary); /* ✅ */
+}
+
+.arrow-icon { 
+  transition: transform 0.2s; 
+  /* color: #999; */
+  color: var(--text-secondary); /* ✅ */
+  transform-origin: center; 
+}
+.arrow-icon.rotated { transform: rotate(180deg); }
+
+.settings-content { 
+  padding: 16px; 
+  display: flex; 
+  flex-direction: column; 
+  gap: 20px; 
+}
+
+.setting-row { 
+  display: flex; 
+  align-items: center; 
+  justify-content: space-between; 
+  height: 32px; 
+}
+.setting-row label { 
+  /* color: #666; */
+  color: var(--text-secondary); /* ✅ */
+  font-size: 13px; 
+  min-width: 60px; 
+}
+
+.control-box, .control-group { 
+  display: flex; 
+  align-items: center; 
+  justify-content: flex-end; 
+  flex: 1; 
+}
+
+/* 下拉框样式 */
+.styled-select { 
+  width: 100px; 
+  height: 28px; 
+  /* border: 1px solid #ddd; */
+  border: 1px solid var(--border-color); /* ✅ */
+  border-radius: 4px; 
+  /* color: #333; */
+  color: var(--text-primary); /* ✅ */
+  padding: 0 4px; 
+  outline: none; 
+  /* background: #fff; */
+  background: var(--surface-bg); /* ✅ */
+  font-size: 12px; 
+  cursor: pointer; 
+}
+.styled-select:focus { border-color: #1677ff; }
+
+/* 输入框样式 */
+.styled-input { 
+  width: 98px; 
+  height: 26px; 
+  /* border: 1px solid #ddd; */
+  border: 1px solid var(--border-color); /* ✅ */
+  border-radius: 4px; 
+  padding: 0 8px; 
+  /* color: #333; */
+  color: var(--text-primary); /* ✅ */
+  font-size: 12px; 
+  outline: none; 
+  /* background: #fff; */
+  background: var(--surface-bg); /* ✅ */
+}
+.styled-input:read-only { 
+  /* background: #f9f9f9; */
+  background: var(--hover-bg); /* ✅ 只读背景 */
+  /* color: #666; */
+  color: var(--text-secondary); /* ✅ */
+}
+
+.control-group { gap: 4px; }
+
+/* 步进按钮样式 */
+.btn-step { 
+  width: 24px; 
+  height: 24px; 
+  display: flex; 
+  align-items: center; 
+  justify-content: center; 
+  /* border: 1px solid #ddd; */
+  border: 1px solid var(--border-color); /* ✅ */
+  /* background: #fff; */
+  background: var(--surface-bg); /* ✅ */
+  border-radius: 4px; 
+  cursor: pointer; 
+  /* color: #555; */
+  color: var(--text-secondary); /* ✅ */
+  transition: all 0.1s; 
+}
+.btn-step:hover { 
+  /* background: #f0f0f0; */
+  background: var(--hover-bg); /* ✅ */
+  /* border-color: #ccc; */
+  border-color: var(--text-secondary); /* ✅ */
+  color: var(--text-primary);
+}
+.btn-step:active { 
+  /* background: #e5e5e5; */
+  background: var(--active-bg); /* ✅ */
+}
+
+.value-display { 
+  width: 40px; 
+  text-align: center; 
+  font-variant-numeric: tabular-nums; 
+  font-size: 12px; 
+  font-weight: 500; 
+  /* color: #333; */
+  color: var(--text-primary); /* ✅ */
+}
+
+/* 重置按钮 */
+.btn-reset { 
+  width: 24px; 
+  height: 24px; 
+  border: none; 
+  background: transparent; 
+  /* color: #999; */
+  color: var(--text-secondary); /* ✅ */
+  cursor: pointer; 
+  display: flex; 
+  align-items: center; 
+  justify-content: center; 
+  margin-left: 4px; 
+  border-radius: 4px; 
+  padding: 0; 
+}
+.btn-reset:hover { 
+  /* background: #f0f0f0; */
+  background: var(--hover-bg); /* ✅ */
+  /* color: #666; */
+  color: var(--text-primary); /* ✅ */
+}
+
+/* --- 字号输入框样式 --- */
 .font-size-group .styled-input.font-size-input {
-  width: 40px; /* 控制宽度 */
-  text-align: center; /* 数字居中 */
+  width: 40px; 
+  text-align: center; 
   padding: 0 4px;
-  /* 隐藏 Chrome/Safari 默认的上下小箭头 */
-  /*-moz-appearance: textfield; */
 }
 .font-size-input::-webkit-outer-spin-button,
 .font-size-input::-webkit-inner-spin-button {

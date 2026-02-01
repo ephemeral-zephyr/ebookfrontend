@@ -132,6 +132,8 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
 <style scoped>
 .sidebar-color {
   padding: 24px 20px;
+  /* background: #fff; */
+  background: var(--surface-bg); /* ✅ 确保有背景 */
 }
 
 .control-group {
@@ -148,12 +150,14 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
 .title {
   font-size: 14px;
   font-weight: 600;
-  color: #333;
+  /* color: #333; <-- 删除 */
+  color: var(--text-primary); /* ✅ */
 }
 
 .value {
   font-size: 12px;
-  color: #999;
+  /* color: #999; <-- 删除 */
+  color: var(--text-secondary); /* ✅ */
   font-variant-numeric: tabular-nums;
 }
 
@@ -162,16 +166,18 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #999;
+  /* color: #999; */
+  color: var(--text-secondary); /* ✅ 图标颜色 */
 }
 
 .range-slider {
   flex: 1;
   height: 6px;
   border-radius: 3px;
-  background: #eee;
+  /* background: #eee; <-- 删除 */
+  background: var(--border-color); /* ✅ 轨道颜色 */
   outline: none;
-  -webkit-appearance: none; /* 清除默认样式 */
+  -webkit-appearance: none;
   cursor: pointer;
 }
 
@@ -181,9 +187,11 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  /* background: #fff; */
+  background: var(--surface-bg); /* ✅ 滑块中心 */
   border: 2px solid #1677ff;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  /* box-shadow: 0 1px 3px rgba(0,0,0,0.2); */
+  box-shadow: var(--card-shadow); /* ✅ */
   transition: transform 0.1s;
 }
 .range-slider::-webkit-slider-thumb:hover {
@@ -193,14 +201,14 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
 /* 颜色网格 */
 .color-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr); /* 3列 */
+  grid-template-columns: repeat(3, 1fr);
   gap: 16px;
 }
 
 .color-item {
   position: relative;
   width: 100%;
-  aspect-ratio: 1.2; /* 稍微扁一点的长方形，比正圆好看 */
+  aspect-ratio: 1.2;
   border-radius: 8px;
   border: 2px solid transparent;
   cursor: pointer;
@@ -222,7 +230,6 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
 }
 
 .color-item.active {
-  /* 选中态已经在 style 绑定里处理了 border */
   box-shadow: 0 2px 8px rgba(22, 119, 255, 0.25);
 }
 
@@ -240,27 +247,19 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #fff;
+  border: 2px solid #fff; /* 注意：这里的白色边框是否需要跟随背景？ */
+  /* 如果背景是黑的，这个白色边框可能会有点突兀，建议改成 var(--surface-bg) */
+  border-color: var(--surface-bg); /* ✅ */
 }
 </style>
 
 <style>
-/* 全局覆盖层：必须放在非 scoped 样式中或者直接写在 Teleport 内容里 */
-.brightness-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-color: #000;
-  pointer-events: none; /* 关键：允许点击穿透 */
-  z-index: 9999;
-  transition: opacity 0.1s ease; /* 调整亮度的过渡 */
-}
-/* 自定义取色器区域 - 现代风格优化 */
+/* 自定义取色器区域 */
 .custom-pickers {
-  background: #f8f9fa;
-  border: 1px solid #eee;
+  /* background: #f8f9fa; <-- 删除 */
+  background: var(--hover-bg); /* ✅ */
+  /* border: 1px solid #eee; <-- 删除 */
+  border: 1px solid var(--border-color); /* ✅ */
   padding: 16px;
   border-radius: 12px;
   margin-top: 20px;
@@ -280,7 +279,8 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
 
 .row-label {
   font-size: 14px;
-  color: #555;
+  /* color: #555; */
+  color: var(--text-primary); /* ✅ */
   font-weight: 500;
 }
 
@@ -289,10 +289,12 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
   display: flex;
   align-items: center;
   gap: 12px;
-  background: #fff;
+  /* background: #fff; <-- 删除 */
+  background: var(--surface-bg); /* ✅ */
   padding: 6px 10px;
-  border-radius: 20px;     /* 胶囊形状 */
-  border: 1px solid #e0e0e0;
+  border-radius: 20px;
+  /* border: 1px solid #e0e0e0; <-- 删除 */
+  border: 1px solid var(--border-color); /* ✅ */
   box-shadow: 0 1px 2px rgba(0,0,0,0.03);
   transition: border-color 0.2s;
 }
@@ -307,20 +309,19 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 2px solid rgba(0,0,0,0.1); /* 淡淡的边框防止白色背景看不见 */
+  border: 2px solid rgba(128,128,128,0.2); /* ✅ 稍微通用一点的边框色 */
   overflow: hidden;
   cursor: pointer;
   flex-shrink: 0;
 }
 
-/* 核心技巧：让原生 input 变透明并充满父容器 */
 .native-color-input {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  opacity: 0;      /* 完全透明 */
+  opacity: 0;
   padding: 0;
   border: none;
   cursor: pointer;
@@ -330,13 +331,27 @@ const switchToCustom = () => {reader.theme.value = 'custom'}
 .hex-code {
   font-family: 'Monaco', 'Consolas', monospace;
   font-size: 13px;
-  color: #666;
-  width: 60px;     /* 固定宽度防止跳动 */
+  /* color: #666; */
+  color: var(--text-secondary); /* ✅ */
+  width: 60px;
   text-align: center;
 }
 
 @keyframes slideDown {
   from { opacity: 0; transform: translateY(-10px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* 亮度遮罩层保持不变，因为它是纯黑透明度 */
+.brightness-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: #000;
+  pointer-events: none;
+  z-index: 9999;
+  transition: opacity 0.1s ease;
 }
 </style>

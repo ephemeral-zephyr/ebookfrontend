@@ -189,7 +189,6 @@ onBeforeUnmount(() => {
     </div>
 
     <SidebarToc 
-      v-show="viewMode === 'reader'"
       class="layout-sidebar"
       :style="{ flexBasis: sidebarWidth + 'px' }"
       
@@ -224,7 +223,7 @@ onBeforeUnmount(() => {
       @search="reader.doSearch"
     />
 
-    <div v-show="viewMode === 'reader'" class="resize-handle" @mousedown="startResize"></div>
+    <div  class="resize-handle" @mousedown="startResize"></div>
 
     <div class="layout-content">
       
@@ -266,26 +265,35 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 样式保持不变 */
 .reader-layout {
   display: flex;
   height: 100vh;
   width: 100vw;
   overflow: hidden;
-  background: #fff;
+  /* background: #fff; <-- 删除 */
+  background: var(--app-bg); /* ✅ 已修改：使用应用背景色 */
+  color: var(--text-primary); /* ✅ 已修改：默认文字颜色 */
+  transition: background-color 0.3s ease; /* 添加过渡效果让切换更丝滑 */
 }
+
 .layout-icons {
   flex: 0 0 50px;
-  border-right: 1px solid #eee;
+  /* border-right: 1px solid #eee; <-- 删除 */
+  border-right: 1px solid var(--border-color); /* ✅ 已修改：边框颜色 */
   z-index: 2;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  background: var(--surface-bg); /* ✅ 已新增：确保侧边栏有背景色 */
 }
+
 .layout-sidebar {
   flex-shrink: 0;
   z-index: 1;
+  background: var(--surface-bg); /* ✅ 已新增：目录侧边栏背景 */
+  border-right: 1px solid var(--border-color); /* ✅ 已新增：右侧分割线 */
 }
+
 .resize-handle {
   width: 5px;
   cursor: col-resize;
@@ -293,13 +301,16 @@ onBeforeUnmount(() => {
   z-index: 10;
   transition: background 0.2s;
 }
+
 .resize-handle:hover, .reader-layout.resizing .resize-handle {
-  background: #1677ff;
+  background: #1677ff; /* 品牌色通常不需要变，或者可以用 var(--active-text) */
 }
+
 .layout-content {
   flex: 1;
   position: relative;
   overflow: hidden;
-  background: #fff;
+  /* background: #fff; <-- 删除 */
+  background: var(--app-bg); /* ✅ 已修改：内容区背景 */
 }
 </style>

@@ -273,41 +273,113 @@ onMounted(() => loadBooks())
 
 <style scoped>
 .bookshelf { padding: 40px; max-width: 1200px; margin: 0 auto; }
+
 .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
-.header h1 { font-size: 28px; color: #333; margin: 0; }
+.header h1 { 
+  font-size: 28px; 
+  color: var(--text-primary); /* ✅ 已修改：使用主文字色 */
+  margin: 0; 
+}
 .actions { display: flex; gap: 15px; align-items: center; }
 
 .btn-upload { background: #1677ff; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 14px; }
 .btn-upload:disabled { background: #ccc; }
 .btn-login { border: 1px solid #1677ff; color: #1677ff; padding: 8px 16px; border-radius: 6px; cursor: pointer; background: transparent; }
-/* .btn-logout { margin-left: 10px; font-size: 12px; color: #666; background: none; border: none; cursor: pointer; text-decoration: underline; } */
 
 .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 30px; }
-.book-card { background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.05); transition: transform 0.2s; position: relative; }
+
+.book-card { 
+  background: var(--surface-bg); /* ✅ 已修改：背景色跟随主题 (白/黑) */
+  border-radius: 8px; 
+  overflow: hidden; 
+  box-shadow: var(--card-shadow); /* ✅ 已修改：阴影跟随主题 */
+  transition: transform 0.2s; 
+  position: relative; 
+}
 .book-card:hover { transform: translateY(-5px); box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
 
-.cover-wrapper { position: relative; height: 220px; background: #f7f7f7; overflow: hidden; }
+.cover-wrapper { 
+  position: relative; 
+  height: 220px; 
+  background: var(--hover-bg); /* ✅ 已修改：封面底图改成动态灰色 */
+  overflow: hidden; 
+}
 .book-cover { width: 100%; height: 100%; object-fit: contain; }
-.color-cover { display: flex; align-items: center; justify-content: center; font-size: 32px; color: rgba(0,0,0,0.3); font-weight: bold; }
+
+.color-cover { 
+  display: flex; 
+  align-items: center; 
+  justify-content: center; 
+  font-size: 32px; 
+  color: var(--text-secondary); /* ✅ 已修改：占位图文字颜色 */
+  font-weight: bold; 
+}
 
 .hover-mask { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.3s; gap: 10px; }
 .book-card:hover .hover-mask { opacity: 1; }
 
 .btn-read { background: #52c41a; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; }
 .btn-download { background: #faad14; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; }
-.delete-btn { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; background: rgba(255, 255, 255, 0.9); border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; }
+
+.delete-btn { 
+  position: absolute; 
+  top: 10px; 
+  right: 10px; 
+  width: 30px; 
+  height: 30px; 
+  background: var(--surface-bg); /* ✅ 已修改：删除按钮背景跟随卡片色 */
+  border-radius: 50%; 
+  display: flex; 
+  align-items: center; 
+  justify-content: center; 
+  cursor: pointer; 
+  font-size: 14px; 
+  color: var(--text-primary); /* ✅ 已修改：图标颜色 */
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
 .delete-btn:hover { background: #ff4d4f; color: white; }
 
 .book-info { padding: 12px; }
-.book-title { font-weight: 600; color: #333; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.book-author { font-size: 12px; color: #999; margin-bottom: 8px; }
+
+.book-title { 
+  font-weight: 600; 
+  color: var(--text-primary); /* ✅ 已修改：标题颜色 */
+  margin-bottom: 4px; 
+  white-space: nowrap; 
+  overflow: hidden; 
+  text-overflow: ellipsis; 
+}
+
+.book-author { 
+  font-size: 12px; 
+  color: var(--text-secondary); /* ✅ 已修改：作者颜色 */
+  margin-bottom: 8px; 
+}
+
 .status-tag { display: inline-block; font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #f6ffed; color: #52c41a; }
 .status-tag.cloud { background: #fffbe6; color: #faad14; }
 
-/* 4. 【修改】进度条样式 */
-.progress-bar { height: 4px; background: #f0f0f0; border-radius: 2px; overflow: hidden; margin-top: 8px; }
+/* 进度条样式 */
+.progress-bar { 
+  height: 4px; 
+  background: var(--border-color); /* ✅ 已修改：进度条底色 */
+  border-radius: 2px; 
+  overflow: hidden; 
+  margin-top: 8px; 
+}
 .fill { height: 100%; background: #52c41a; transition: width 0.3s; }
-.progress-text { font-size: 10px; color: #999; margin-top: 4px; text-align: right; }
 
-.empty-state { text-align: center; color: #999; margin-top: 100px; font-size: 16px; }
+.progress-text { 
+  font-size: 10px; 
+  color: var(--text-secondary); /* ✅ 已修改：进度文字颜色 */
+  margin-top: 4px; 
+  text-align: right; 
+}
+
+.empty-state { 
+  text-align: center; 
+  color: var(--text-secondary); /* ✅ 已修改：空状态文字颜色 */
+  margin-top: 100px; 
+  font-size: 16px; 
+}
 </style>

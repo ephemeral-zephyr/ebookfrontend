@@ -1,18 +1,36 @@
+/* 1. 默认模式 (日间) */
 :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  --app-bg: #f5f7f9;           /* 应用背景灰 */
+  --surface-bg: #ffffff;       /* 侧边栏、卡片背景 */
+  --text-primary: #333333;     /* 主要文字 */
+  --text-secondary: #888888;   /* 次要文字 */
+  --border-color: #eeeeee;     /* 边框线 */
+  --hover-bg: #f5f5f5;         /* 鼠标悬停背景 */
+  --active-bg: #e6f7ff;        /* 激活项背景 */
+  --active-text: #1677ff;      /* 激活项文字 */
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.05);
 }
 
+/* 2. 夜间模式 (当 html 标签有 .dark 类时生效) */
+html.dark {
+  --app-bg: #121212;           /* 深色背景 */
+  --surface-bg: #1e1e1e;       /* 深色表面 */
+  --text-primary: #e0e0e0;     /* 浅色文字 */
+  --text-secondary: #a0a0a0;
+  --border-color: #333333;
+  --hover-bg: #2a2a2a;
+  --active-bg: #11355c;        /* 深蓝激活背景 */
+  --active-text: #4096ff;
+  --card-shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+
+/* 3. 全局应用变量 */
+body {
+  background-color: var(--app-bg);
+  color: var(--text-primary);
+  transition: background-color 0.3s, color 0.3s; /* 丝滑过渡 */
+  margin: 0;
+}
 a {
   font-weight: 500;
   color: #646cff;
@@ -95,3 +113,16 @@ img {
   -webkit-user-drag: none;
   user-select: none;
 }
+
+/* 组件样式 */
+.sidebar-icons {
+  background-color: var(--surface-bg); /* 跟随主题 */
+  border-right: 1px solid var(--border-color);
+}
+
+.book-card {
+  background-color: var(--surface-bg); /* 跟随主题 */
+  color: var(--text-primary);
+}
+
+/* 这样写之后，JS 更新变量，界面自动变色 */

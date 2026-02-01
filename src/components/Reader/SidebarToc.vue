@@ -101,7 +101,7 @@ const onUpdateFontFamily = (val: string) => {
           </div>
 
           <div v-else class="empty-toc">
-            
+
           </div>
         </div>
       </div>
@@ -152,18 +152,23 @@ const onUpdateFontFamily = (val: string) => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: #fff;
-  border-right: 1px solid #eee;
+  /* background: #fff; <-- 删除 */
+  background: var(--surface-bg); /* ✅ 跟随主题背景 */
+  /* border-right: 1px solid #eee; <-- 删除 */
+  border-right: 1px solid var(--border-color); /* ✅ 边框变色 */
   overflow: hidden; 
 }
+
 .panel-header {
   flex: 0 0 48px;
   display: flex;
   align-items: center;
   padding-left: 16px;
-  border-bottom: 1px solid #eee;
+  /* border-bottom: 1px solid #eee; <-- 删除 */
+  border-bottom: 1px solid var(--border-color); /* ✅ 边框变色 */
   font-weight: 600;
-  color: #333;
+  /* color: #333; <-- 删除 */
+  color: var(--text-primary); /* ✅ 文字变色 */
 }
 
 /* --- 分栏布局容器 --- */
@@ -180,17 +185,16 @@ const onUpdateFontFamily = (val: string) => {
   flex: 0 0 35%; 
   display: flex;
   flex-direction: column;
-  border-bottom: 4px solid #f5f5f5; 
+  /* border-bottom: 4px solid #f5f5f5; <-- 删除 */
+  border-bottom: 4px solid var(--hover-bg); /* ✅ 使用悬停色作为加粗分割线 (灰/深灰) */
   min-height: 100px;
 }
 
 .books-list {
   flex: 1;
   overflow-y: auto;
-  padding: 0; /* 修改：BookItem 自己有 padding，容器去掉上下 padding 会更贴合 */
+  padding: 0; 
 }
-
-/* 4. 【修改】删除了原有的 .book-item 相关样式，因为已经在 BookItem.vue 里了 */
 
 /* --- 下部：目录区 --- */
 .section-toc {
@@ -209,9 +213,12 @@ const onUpdateFontFamily = (val: string) => {
 /* 通用小标题 */
 .section-header {
   padding: 8px 16px;
-  background: #fcfcfc;
-  border-bottom: 1px solid #f0f0f0;
-  color: #888;
+  /* background: #fcfcfc; <-- 删除 */
+  background: var(--hover-bg); /* ✅ 小标题背景稍微深一点，区分内容 */
+  /* border-bottom: 1px solid #f0f0f0; <-- 删除 */
+  border-bottom: 1px solid var(--border-color); /* ✅ */
+  /* color: #888; <-- 删除 */
+  color: var(--text-secondary); /* ✅ */
   font-size: 11px;
   font-weight: 600;
   display: flex;
@@ -219,5 +226,11 @@ const onUpdateFontFamily = (val: string) => {
   align-items: center;
 }
 
-.empty-toc, .empty-tip { padding: 20px; color: #999; text-align: center; font-size: 12px; }
+.empty-toc, .empty-tip { 
+  padding: 20px; 
+  /* color: #999; <-- 删除 */
+  color: var(--text-secondary); /* ✅ */
+  text-align: center; 
+  font-size: 12px; 
+}
 </style>

@@ -43,18 +43,22 @@ const handleClick = () => {
   padding: 8px 12px;
   cursor: pointer;
   transition: all 0.2s;
-  border-bottom: 1px solid #f5f5f5;
-  gap: 12px; /* 图片和文字的间距加大 */
-  height: 60px; /* 固定高度让列表更整齐 */
+  /* border-bottom: 1px solid #f5f5f5; <-- 删除 */
+  border-bottom: 1px solid var(--border-color); /* ✅ 跟随主题边框 */
+  gap: 12px;
+  height: 60px;
 }
 
 .book-item:hover {
-  background: #fafafa;
+  /* background: #fafafa; <-- 删除 */
+  background: var(--hover-bg); /* ✅ 跟随主题悬停色 */
 }
 
 .book-item.active {
-  background: #e6f7ff;
-  border-right: 3px solid #1677ff;
+  /* background: #e6f7ff; <-- 删除 */
+  background: var(--active-bg); /* ✅ 激活态背景 */
+  /* border-right: 3px solid #1677ff; <-- 删除 */
+  border-right: 3px solid var(--active-text); /* ✅ 激活态边框颜色 */
 }
 
 /* 封面容器 */
@@ -65,7 +69,8 @@ const handleClick = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f0f0f0;
+  /* background: #f0f0f0; <-- 删除 */
+  background: var(--hover-bg); /* ✅ 占位图背景 */
   border-radius: 2px;
   overflow: hidden;
 }
@@ -80,7 +85,8 @@ const handleClick = () => {
 /* 默认图标 */
 .icon {
   font-size: 20px;
-  color: #999;
+  /* color: #999; <-- 删除 */
+  color: var(--text-secondary); /* ✅ */
 }
 
 /* 文字信息区域 */
@@ -94,7 +100,8 @@ const handleClick = () => {
 
 .book-name {
   font-size: 14px;
-  color: #333;
+  /* color: #333; <-- 删除 */
+  color: var(--text-primary); /* ✅ 主文字色 */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -103,7 +110,8 @@ const handleClick = () => {
 
 .book-author {
   font-size: 12px;
-  color: #999;
+  /* color: #999; <-- 删除 */
+  color: var(--text-secondary); /* ✅ 次要文字色 */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -112,10 +120,12 @@ const handleClick = () => {
 
 /* 选中状态 */
 .book-item.active .book-name {
-  color: #1677ff;
+  /* color: #1677ff; <-- 删除 */
+  color: var(--active-text); /* ✅ 激活态高亮文字 */
   font-weight: 600;
 }
 .book-item.active .icon {
-  color: #1677ff;
+  /* color: #1677ff; <-- 删除 */
+  color: var(--active-text); /* ✅ 激活态高亮图标 */
 }
 </style>

@@ -151,63 +151,176 @@ const ArrowIcon = () => h('svg', {
 </template>
 
 <style scoped>
-.sidebar-search { height: 100%; display: flex; flex-direction: column; background: #fff; }
-.search-header { padding: 12px 16px; border-bottom: 1px solid #eee; flex: 0 0 auto; background: #fff; z-index: 10; }
+.sidebar-search { 
+  height: 100%; 
+  display: flex; 
+  flex-direction: column; 
+  /* background: #fff; <-- 删除 */
+  background: var(--surface-bg); /* ✅ 跟随主题 */
+}
+
+.search-header { 
+  padding: 12px 16px; 
+  /* border-bottom: 1px solid #eee; <-- 删除 */
+  border-bottom: 1px solid var(--border-color); /* ✅ */
+  flex: 0 0 auto; 
+  /* background: #fff; <-- 删除 */
+  background: var(--surface-bg); /* ✅ */
+  z-index: 10; 
+}
 
 .input-wrapper { position: relative; }
 
 .styled-input { 
-  width: 100%; height: 34px; padding: 0 30px 0 10px; /* 右侧留出 loading 空间 */
-  border: 1px solid #ddd; border-radius: 6px; 
-  font-size: 13px; outline: none; background: #fafafa; color: #333; 
+  width: 100%; 
+  height: 34px; 
+  padding: 0 30px 0 10px; 
+  /* border: 1px solid #ddd; <-- 删除 */
+  border: 1px solid var(--border-color); /* ✅ */
+  border-radius: 6px; 
+  font-size: 13px; 
+  outline: none; 
+  /* background: #fafafa; <-- 删除 */
+  background: var(--hover-bg); /* ✅ 输入框背景稍微比纯色深一点 */
+  /* color: #333; <-- 删除 */
+  color: var(--text-primary); /* ✅ */
   transition: all 0.2s;
 }
-.styled-input:focus { background: #fff; border-color: #1677ff; box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.1); }
+.styled-input:focus { 
+  background: var(--surface-bg); /* ✅ 聚焦时变亮 */
+  border-color: #1677ff; 
+  box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.1); 
+}
 
 /* Loading Spinner 优化 */
 .loading-indicator { position: absolute; right: 8px; top: 9px; display: flex; }
 .spinner {
-  width: 14px; height: 14px; border: 2px solid #eee; border-top-color: #1677ff;
-  border-radius: 50%; animation: spin 0.8s linear infinite;
+  width: 14px; 
+  height: 14px; 
+  /* border: 2px solid #eee; <-- 删除 */
+  border: 2px solid var(--border-color); /* ✅ */
+  border-top-color: #1677ff;
+  border-radius: 50%; 
+  animation: spin 0.8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .search-content { flex: 1; overflow-y: auto; position: relative; }
 
-/* 分组样式 (复用 SidebarNotes 的风格但做了微调) */
-.group-section { border-bottom: 1px solid #f5f5f5; }
+/* 分组样式 */
+.group-section { 
+  /* border-bottom: 1px solid #f5f5f5; <-- 删除 */
+  border-bottom: 1px solid var(--border-color); /* ✅ */
+}
+
 .group-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 16px; background: #fafafa; cursor: pointer; user-select: none;
+  padding: 10px 16px; 
+  /* background: #fafafa; <-- 删除 */
+  background: var(--hover-bg); /* ✅ 章节头部背景 */
+  cursor: pointer; 
+  user-select: none;
   transition: background 0.2s;
 }
-.group-header:hover { background: #f0f0f0; }
-.header-left { display: flex; align-items: center; gap: 8px; overflow: hidden; }
-.chapter-title { font-weight: 600; font-size: 12px; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
-.count-badge { background: #fff; border: 1px solid #eee; color: #999; font-size: 10px; padding: 1px 5px; border-radius: 8px; min-width: 20px; text-align: center; }
+.group-header:hover { 
+  /* background: #f0f0f0; */
+  filter: brightness(0.95); /* ✅ 通用变暗效果 */
+}
 
-.arrow-icon { color: #aaa; transition: transform 0.2s; }
+.header-left { display: flex; align-items: center; gap: 8px; overflow: hidden; }
+
+.chapter-title { 
+  font-weight: 600; 
+  font-size: 12px; 
+  /* color: #555; <-- 删除 */
+  color: var(--text-primary); /* ✅ */
+  white-space: nowrap; 
+  overflow: hidden; 
+  text-overflow: ellipsis; 
+  max-width: 170px; 
+}
+
+.count-badge { 
+  /* background: #fff; */
+  background: var(--surface-bg); /* ✅ */
+  /* border: 1px solid #eee; */
+  border: 1px solid var(--border-color); /* ✅ */
+  /* color: #999; */
+  color: var(--text-secondary); /* ✅ */
+  font-size: 10px; 
+  padding: 1px 5px; 
+  border-radius: 8px; 
+  min-width: 20px; 
+  text-align: center; 
+}
+
+.arrow-icon { 
+  /* color: #aaa; */
+  color: var(--text-secondary); /* ✅ */
+  transition: transform 0.2s; 
+}
 .arrow-icon.rotated { transform: rotate(-90deg); }
 
 /* 搜索结果项 */
-.group-content { background: #fff; }
+.group-content { 
+  /* background: #fff; */
+  background: var(--surface-bg); /* ✅ */
+}
+
 .result-item { 
   padding: 12px 16px; 
-  border-bottom: 1px dashed #f0f0f0; 
+  /* border-bottom: 1px dashed #f0f0f0; <-- 删除 */
+  border-bottom: 1px dashed var(--border-color); /* ✅ */
   cursor: pointer; 
   transition: background 0.2s; 
 }
 .result-item:last-child { border-bottom: none; }
-.result-item:hover { background: #fcfcfc; }
-.result-item:active { background: #f0f7ff; }
+.result-item:hover { 
+  /* background: #fcfcfc; */
+  background: var(--hover-bg); /* ✅ */
+}
+.result-item:active { 
+  /* background: #f0f7ff; */
+  background: var(--active-bg); /* ✅ */
+}
 
-.excerpt { font-size: 13px; color: #444; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.excerpt { 
+  font-size: 13px; 
+  /* color: #444; */
+  color: var(--text-secondary); /* ✅ 摘要文字稍微淡一点 */
+  line-height: 1.6; 
+  display: -webkit-box; 
+  -webkit-line-clamp: 3; 
+  -webkit-box-orient: vertical; 
+  overflow: hidden; 
+}
 
 /* 底部状态 */
-.end-tip { text-align: center; padding: 16px; color: #bbb; font-size: 12px; }
+.end-tip { 
+  text-align: center; 
+  padding: 16px; 
+  /* color: #bbb; */
+  color: var(--text-secondary); /* ✅ */
+  font-size: 12px; 
+}
 .end-tip.searching { color: #1677ff; }
 
-.empty-state { position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: #ccc; width: 100%; padding: 0 20px; }
+.empty-state { 
+  position: absolute; 
+  top: 30%; 
+  left: 50%; 
+  transform: translate(-50%, -50%); 
+  text-align: center; 
+  /* color: #ccc; */
+  color: var(--text-secondary); /* ✅ */
+  width: 100%; 
+  padding: 0 20px; 
+}
 .empty-state .icon { font-size: 32px; opacity: 0.5; margin-bottom: 12px; }
-.empty-state .text { font-size: 13px; line-height: 1.6; color: #999; }
+.empty-state .text { 
+  font-size: 13px; 
+  line-height: 1.6; 
+  /* color: #999; */
+  color: var(--text-secondary); /* ✅ */
+}
 </style>

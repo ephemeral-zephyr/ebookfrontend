@@ -156,37 +156,45 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: #fff;
+  /* background: #fff; <-- 删除 */
+  background: var(--surface-bg); /* ✅ 跟随主题背景 */
   position: relative;
   min-width: 0;
   overflow: hidden;
 }
 
 .main-header {
-  flex: 0 0 64px;     /* 固定顶部高度 */
+  flex: 0 0 64px;
   height: 64px; 
-  border-bottom: 1px solid #eee; 
+  /* border-bottom: 1px solid #eee; <-- 删除 */
+  border-bottom: 1px solid var(--border-color); /* ✅ */
   display: flex; 
   flex-direction: column;
+  /* background: #fff; */
+  background: var(--surface-bg); /* ✅ 确保头部也是深色 */
 }
 
 .main-footer { 
-  flex: 0 0 28px; /* 固定高度 */
+  flex: 0 0 28px; 
   height: 28px; 
-  border-top: 1px solid #eee; 
+  /* border-top: 1px solid #eee; <-- 删除 */
+  border-top: 1px solid var(--border-color); /* ✅ */
   display: flex; 
-  justify-content: space-between; /* 左右分布 */
+  justify-content: space-between; 
   align-items: center; 
   padding: 0 16px; 
   font-size: 11px; 
-  color: #999; 
-  background: #fafafa;
+  /* color: #999; <-- 删除 */
+  color: var(--text-secondary); /* ✅ */
+  /* background: #fafafa; <-- 删除 */
+  background: var(--hover-bg); /* ✅ 底部栏稍微深一点/亮一点 */
 }
 
 .footer-pagination {
-  font-family: Consolas, Monaco, monospace; /* 数字用等宽字体更好看 */
+  font-family: Consolas, Monaco, monospace;
   font-weight: 500;
-  color: #666;
+  /* color: #666; <-- 删除 */
+  color: var(--text-secondary); /* ✅ */
 }
 
 /* 简单的 loading 动画 */
@@ -194,7 +202,8 @@ onBeforeUnmount(() => {
   display: inline-block;
   width: 8px;
   height: 8px;
-  border: 1px solid #999;
+  /* border: 1px solid #999; <-- 删除 */
+  border: 1px solid var(--text-secondary); /* ✅ */
   border-top-color: transparent;
   border-radius: 50%;
   animation: spin 1s linear infinite;
@@ -209,7 +218,6 @@ onBeforeUnmount(() => {
   flex: 1;
   position: relative;
   /* 【核心修复】：强制隐藏溢出，绝对禁止滚动条出现 */
-  /* 这能防止右侧文字被滚动条挤压或遮挡 */
   overflow: hidden !important; 
   /* 左右内边距保持，给文字留白 */
   padding: 10px 20px; 
@@ -223,12 +231,14 @@ onBeforeUnmount(() => {
 /* Header 样式微调 */
 .book-tab { 
   height: 32px; 
-  padding: 0 8px 0 16px; /* 右侧 padding 减小，给按钮腾位置 */
+  padding: 0 8px 0 16px; 
   display: inline-flex; 
   align-items: center; 
-  border-right: 1px solid #eee; 
+  /* border-right: 1px solid #eee; <-- 删除 */
+  border-right: 1px solid var(--border-color); /* ✅ */
   font-size: 12px; 
-  background: #fff; /* 模拟标签页背景 */
+  /* background: #fff; <-- 删除 */
+  background: var(--surface-bg); /* ✅ */
   position: relative;
 }
 
@@ -239,7 +249,8 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   margin-right: 8px;
   font-weight: 500;
-  color: #333;
+  /* color: #333; <-- 删除 */
+  color: var(--text-primary); /* ✅ */
 }
 
 /* 3. 关闭按钮样式 */
@@ -249,18 +260,27 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%; /* 圆形按钮 */
+  border-radius: 50%; 
   cursor: pointer;
-  color: #999;
+  /* color: #999; <-- 删除 */
+  color: var(--text-secondary); /* ✅ */
   font-size: 14px;
   line-height: 1;
   transition: all 0.2s;
 }
 
 .close-btn:hover {
-  background-color: #ff4d4f; /* 悬停变红 */
+  background-color: #ff4d4f; /* 红色是警示色，夜间模式下保持红色也没问题 */
   color: #fff;
 }
-.breadcrumbs { flex: 1; display: flex; align-items: center; padding-left: 16px; color: #999; font-size: 12px; }
 
+.breadcrumbs { 
+  flex: 1; 
+  display: flex; 
+  align-items: center; 
+  padding-left: 16px; 
+  /* color: #999; <-- 删除 */
+  color: var(--text-secondary); /* ✅ */
+  font-size: 12px; 
+}
 </style>
