@@ -130,6 +130,7 @@ const handleFileUpload = async (event: Event) => {
     const safeCover = coverBlob || getRandomColor()
     
     await db.books.add({
+      userId: userStore.userInfo?.id || 0,
       title: metadata.title || '未知标题',
       author: metadata.creator || '未知作者',
       data: file,
@@ -170,6 +171,7 @@ const handleDownload = async (book: DisplayBook) => {
     const coverBlob = await coverRes.blob()
 
     await db.books.add({
+      userId: userStore.userInfo?.id || 0,
       title: book.title,
       author: book.author,
       data: fileBlob,

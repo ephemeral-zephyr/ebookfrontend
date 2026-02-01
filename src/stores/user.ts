@@ -4,9 +4,14 @@ import { ref } from 'vue'
 import http from '@/utils/http'
 import router from '@/router'
 
+interface UserInfo {
+  id: number
+  username: string
+}
 export const useUserStore = defineStore('user', () => {
   const token = ref(localStorage.getItem('token') || '')
-  const userInfo = ref({ username: '' })
+  // 2. 初始化时给一个默认 ID (0 表示未登录/访客)
+  const userInfo = ref<UserInfo>({ id: 0, username: '' })
 
   const login = async (username: string, password: string) => {
     try {
@@ -18,7 +23,13 @@ export const useUserStore = defineStore('user', () => {
       const data = res.data 
       
       token.value = data.token
-      userInfo.value.username = data.username // 现在后端会返回 username 了
+      // 3. 登录成功后，保存后端返回的 id 和 username
+      // 假设后端返回的数据结构是 { id: 1, username: 'admin', token: '...' }
+      userInfo.value = {
+        id: data.id,        // 👈 关键：这里要接收 ID
+        username: data.username
+      }
+      //userInfo.value.username = data.username // 现在后端会返回 username 了
 
       localStorage.setItem('token', data.token)
       router.push('/')
@@ -36,7 +47,7 @@ export const useUserStore = defineStore('user', () => {
 
   const logout = () => {
     token.value = ''
-    userInfo.value = { username: '' }
+    userInfo.value = { id: 0, username: '' } // 登出重置
     localStorage.removeItem('token')
     router.push('/login')
   }

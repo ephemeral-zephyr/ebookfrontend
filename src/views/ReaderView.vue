@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, nextTick, watch, onMounted, onBeforeUnmount,computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { db } from '@/db' 
 import { useReader } from '@/composables/useReader'
-
+import { useUserStore } from '@/stores/user'
 // 组件引入
 import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
@@ -15,7 +15,10 @@ import type { SidebarBook } from '@/composables/types'
 const route = useRoute()
 const router = useRouter()
 const reader = useReader()
+const userStore = useUserStore()
 
+// 获取当前用户ID (如果没有登录，给一个默认值 0 或 'guest')
+const currentUserId = computed(() => userStore.userInfo?.id || 0)
 // 视图模式
 const viewMode = ref<'shelf' | 'reader'>('shelf')
 
@@ -25,7 +28,10 @@ const booksList = ref<SidebarBook[]>([])
 // --- 1. 【新增】加载书架列表逻辑 ---
 const loadBooksList = async () => {
   try {
-    const books = await db.books.toArray()
+    const books = await db.books
+      .where('userId')
+      .equals(currentUserId.value)
+      .toArray()
     booksList.value = books.map(b => {
       // 简单处理封面，虽然现在只显示标题，但为了数据完整性还是转一下
       const coverUrl = b.cover instanceof Blob 
@@ -95,6 +101,12 @@ watch(
   },
   { immediate: true }
 )
+
+// 监听用户切换，如果用户变了，重新加载书架
+watch(currentUserId, () => {
+    loadBooksList()
+    // 如果正在看书，可能还需要踢出阅读界面回到书架，视需求而定
+})
 
 // --- 关闭书籍 ---
 const handleCloseBook = () => {

@@ -6,6 +6,7 @@ type ThemeKey = 'light' | 'sepia' | 'dark' | 'green' | 'blue' | string
 
 export interface BookDB {
   id?: number;
+  userId: number
   title: string;
   author: string;
   cover: string | Blob;
@@ -36,8 +37,9 @@ export interface AnnotationDB {
 
 // 【新增】设置表接口
 export interface SettingsDB {
-  id: number; // 固定为 1
+  id?: number; // 固定为 1
   theme?: ThemeKey;
+  userId: number
   fontFamily?: string;
   fontSize?: number;
   lineHeight?: number;
@@ -56,18 +58,18 @@ export class MyDatabase extends Dexie {
 
   constructor() {
     super('MyEbookReaderDB');
-    
+    this.version(2).stores({ // 👈 注意：每次修改结构建议升级版本号 (例如从 1 改为 2, 3...)
+      // 3. 在索引中添加 userId
+      books: '++id, userId, title', 
+      // settings 表我们直接用 userId 作为唯一标识查找，或者加索引
+      settings: '++id, userId' 
+    })
     // 【修改】：在 version(1) 中直接加入 settings 表
     this.version(1).stores({
       books: '++id, title, author, addTime',
       progress: 'bookId, updatedAt',
       annotations: 'id, bookId, createdAt',
       settings: 'id' // 只需主键
-    });
-
-    // 【新增】：初始化时自动插入一条默认设置
-    this.on('populate', () => {
-      this.settings.add({ id: 1 });
     });
   }
 }

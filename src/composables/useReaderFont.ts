@@ -11,7 +11,9 @@ export function useReaderFont(getRendition: () => Rendition | null) {
   const lineHeight = ref(1.6)
   const fontWeight = ref(400)
   const viewMode = ref<'single' | 'double'>('double')
-  
+  // 3. 获取用户 ID
+  const getCurrentUserId = () => userStore.userInfo?.id || 0
+
   const userStore = useUserStore()
   let isHookRegistered = false
   let syncTimer: any = null
@@ -26,11 +28,15 @@ export function useReaderFont(getRendition: () => Rendition | null) {
   // 1. 加载设置 (本地 -> 云端)
   const loadSettings = async () => {
     try {
-      // A. 本地
-      let setting = await db.settings.get(1)
+      const uid = getCurrentUserId()
+      
+      // 4. 根据 userId 查询
+      let setting = await db.settings.where('userId').equals(uid).first()
       if (!setting) {
-        await db.settings.add({ id: 1 })
-        setting = { id: 1 }
+        // 5. 如果不存在，创建带 userId 的记录
+        const newSetting = { userId: uid, fontSize: 100 } // 可以给点初始值
+        const id = await db.settings.add(newSetting) as number
+        setting = { ...newSetting, id }
       }
 
       // B. 云端 (如果已登录)
@@ -65,15 +71,20 @@ export function useReaderFont(getRendition: () => Rendition | null) {
 
   // 2. 保存设置 (本地 + 云端)
   const saveSettings = async () => {
-    // A. 存本地
-    await db.settings.update(1, {
-      fontFamily: fontFamily.value,
-      fontSize: fontSize.value,
-      lineHeight: lineHeight.value,
-      fontWeight: fontWeight.value,
-      viewMode: viewMode.value
-    })
-
+    const uid = getCurrentUserId()
+    // 6. 查找 ID 用于更新
+    const currentSetting = await db.settings.where('userId').equals(uid).first()
+    
+    if (currentSetting && currentSetting.id) {
+       await db.settings.update(currentSetting.id, {
+         fontSize: fontSize.value,
+         fontFamily: fontFamily.value,
+         lineHeight: lineHeight.value,
+         fontWeight: fontWeight.value,
+         viewMode: viewMode.value,
+         userId: uid // 确保带上 userId
+       })
+      }
     // B. 存云端 (防抖)
     if (userStore.token) {
       if (syncTimer) clearTimeout(syncTimer)
@@ -152,6 +163,12 @@ export function useReaderFont(getRendition: () => Rendition | null) {
     saveSettings()
   })
 
+  // 7. 监听用户切换
+  watch(() => userStore.userInfo?.id, async () => {
+     await loadSettings()
+     apply()
+  })
+  
   return {
     fontFamily,
     fontSize,

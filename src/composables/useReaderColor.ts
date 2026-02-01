@@ -35,17 +35,26 @@ const customTextColor = ref('#555555')       // 深灰
     }
   }
 export function useReaderColor(getRendition: () => Rendition | null) {
-  
+  // 1. 获取当前用户 ID
+  const getCurrentUserId = () => userStore.userInfo?.id || 0
   const userStore = useUserStore()
   let syncTimer: any = null
 
   // 1. 加载设置
   const loadSettings = async () => {
     try {
-      let setting = await db.settings.get(1)
+      const uid = getCurrentUserId()
+      let setting = await db.settings.where('userId').equals(uid).first()
       if (!setting) {
-        await db.settings.add({ id: 1 })
-        setting = { id: 1 }
+        // 1. 创建对象时，不需要传 id (因为是自增的)
+        // 2. 必须传 userId
+        const newSetting = { userId: uid } 
+        
+        // 3. add 方法会返回新生成的 id
+        const id = await db.settings.add(newSetting) as number
+        
+        // 4. 补全内存中的对象
+        setting = { ...newSetting, id }
       }
 
       // 云端同步尝试
@@ -85,15 +94,24 @@ export function useReaderColor(getRendition: () => Rendition | null) {
 
   // 2. 保存设置
   const saveSettings = async () => {
+    const uid = getCurrentUserId()
+    // 查询出当前用户的设置记录主键 ID
+    const currentSetting = await db.settings.where('userId').equals(uid).first()
+
     const payload = { 
       theme: theme.value,
       brightness: brightness.value,
-      // 5. 保存自定义颜色
       customBackgroundColor: customBackgroundColor.value,
-      customTextColor: customTextColor.value
+      customTextColor: customTextColor.value,
+      userId: uid
     }
     
-    await db.settings.update(1, payload)
+    // ✅ 2. 本地更新
+    if (currentSetting && currentSetting.id) {
+       // 这里可以直接使用 payload
+       await db.settings.update(currentSetting.id, payload)
+    }
+    
     
     if (userStore.token) {
       if (syncTimer) clearTimeout(syncTimer)
@@ -171,6 +189,14 @@ export function useReaderColor(getRendition: () => Rendition | null) {
   watch([theme, brightness, customBackgroundColor, customTextColor], () => {
     apply()
     saveSettings()
+  })
+
+  // 当用户变化时，必须重新加载属于新用户的设置
+  watch(() => userStore.userInfo?.id, async (newId) => {
+      if (newId !== undefined) {
+          await loadSettings()
+          apply() // 立即应用新用户的颜色设置
+      }
   })
 
   return {
