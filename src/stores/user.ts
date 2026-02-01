@@ -40,9 +40,29 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  const register = async (username: string, password: string) => {
-    // 3. 【修改】路径改为 /api/user/register
-    await http.post('/api/user/register', { username, password })
+  // const register = async (username: string, password: string) => {
+  //   // 3. 【修改】路径改为 /api/user/register
+  //   await http.post('/api/user/register', { username, password })
+  // }
+  const register = async (username: string, password: string, email: string, avatarFile: File | null) => {
+    // 1. 使用 FormData 构建数据，因为包含文件
+    const formData = new FormData()
+    formData.append('username', username)
+    formData.append('password', password)
+    formData.append('email', email)
+    if (avatarFile) {
+      formData.append('avatar', avatarFile)
+    }
+
+    // 2. 发送请求 (注意：这里假设后端支持 multipart/form-data)
+    // 如果你的后端目前不支持文件，可以先传 null，后续再对接
+    const res = await http.post('/api/user/register', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      }
+    })
+    
+    return res.data
   }
 
   const logout = () => {

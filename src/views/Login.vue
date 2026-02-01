@@ -1,81 +1,94 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useUserStore } from '@/stores/user'
+// 引入逻辑 Hook
+import { useLogin } from '@/composables/useLogin'
+import { useRouter } from 'vue-router'
 
-const userStore = useUserStore()
+const router = useRouter()
 
-const isRegister = ref(false) // 切换登录/注册模式
-const username = ref('')
-const password = ref('')
-const loading = ref(false)
-const errorMsg = ref('')
-
-const handleSubmit = async () => {
-  if (!username.value || !password.value) {
-    errorMsg.value = '请输入用户名和密码'
-    return
-  }
-  
-  loading.value = true
-  errorMsg.value = ''
-  
-  try {
-    if (isRegister.value) {
-      // 注册逻辑
-      await userStore.register(username.value, password.value)
-      alert('注册成功，请登录')
-      isRegister.value = false // 切换回登录
-    } else {
-      // 登录逻辑
-      await userStore.login(username.value, password.value)
-      // 登录成功会自动跳转，不用在这里写 router.push
-    }
-  } catch (e: any) {
-    // 这里需要根据你后端返回的错误结构来显示
-    errorMsg.value = e.response?.data?.message || e.message || '操作失败'
-  } finally {
-    loading.value = false
-  }
-}
+// 一行代码解构所有状态和方法
+const { 
+  form, 
+  loading, 
+  errorMsg, 
+  showPassword, 
+  handleLogin 
+} = useLogin()
 </script>
 
 <template>
-  <div class="auth-container">
-    <div class="auth-box">
-      <h2>{{ isRegister ? '注册新账号' : '登录阅读器' }}</h2>
-      
-      <div class="form-group">
-        <label>用户名</label>
-        <input v-model="username" type="text" placeholder="请输入用户名">
-      </div>
-      
-      <div class="form-group">
-        <label>密码</label>
-        <input v-model="password" type="password" placeholder="请输入密码">
+  <div class="flat-container">
+    <div class="flat-card">
+      <div class="card-header">
+        <h1 class="title">欢迎回来</h1>
+        <p class="subtitle">E-Book Reader 登录</p>
       </div>
 
-      <div v-if="errorMsg" class="error-text">{{ errorMsg }}</div>
+      <div class="form-body" @keyup.enter="handleLogin">
+        <div class="input-group">
+          <label class="input-label">账号</label>
+          <input 
+            v-model="form.username" 
+            type="text" 
+            placeholder="请输入用户名"
+            class="flat-input"
+          >
+        </div>
+        
+        <div class="input-group">
+          <label class="input-label">密码</label>
+          <div class="password-wrapper">
+            <input 
+              v-model="form.password" 
+              :type="showPassword ? 'text' : 'password'" 
+              placeholder="请输入密码"
+              class="flat-input"
+            >
+            <span class="toggle-icon" @click="showPassword = !showPassword">
+              <svg v-if="showPassword" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="icon-svg"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+              <svg v-else xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="icon-svg"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>
+            </span>
+          </div>
+        </div>
 
-      <button class="btn-submit" :disabled="loading" @click="handleSubmit">
-        {{ loading ? '处理中...' : (isRegister ? '注册' : '登录') }}
-      </button>
+        <div v-if="errorMsg" class="error-banner">{{ errorMsg }}</div>
 
-      <div class="toggle-link" @click="isRegister = !isRegister">
-        {{ isRegister ? '已有账号？去登录' : '没有账号？去注册' }}
+        <div class="actions">
+          <button class="btn-flat primary" :disabled="loading" @click="handleLogin">
+            {{ loading ? '登录中...' : '登 录' }}
+          </button>
+          <div class="register-link">
+            还没有账号？ <a @click="router.push('/register')">免费注册</a>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.auth-container { display: flex; justify-content: center; align-items: center; height: 100vh; background: #f0f2f5; }
-.auth-box { background: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
-h2 { text-align: center; margin-bottom: 20px; color: #333; }
-.form-group { margin-bottom: 15px; }
-label { display: block; margin-bottom: 5px; color: #666; font-size: 14px; }
-input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
-.btn-submit { width: 100%; padding: 12px; background: #1677ff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-top: 10px; }
-.btn-submit:disabled { background: #ccc; cursor: not-allowed; }
-.toggle-link { text-align: center; margin-top: 15px; color: #1677ff; cursor: pointer; font-size: 14px; }
-.error-text { color: #ff4d4f; font-size: 13px; margin-bottom: 10px; }
+/* 样式代码保持不变，请直接使用上一次对话中 Login.vue 的 <style> 部分 */
+/* 为了节省篇幅，这里不再重复粘贴 CSS */
+@import '../style.css'; /* 如果你有通用样式 */
+
+.flat-container { min-height: 100vh; display: flex; justify-content: center; align-items: center; background-color: #f5f7f9; }
+.flat-card { width: 100%; max-width: 360px; background: #ffffff; border: 1px solid #e1e4e8; padding: 40px; box-sizing: border-box; }
+.card-header { text-align: center; margin-bottom: 30px; }
+.title { font-size: 24px; color: #333; margin: 0; font-weight: 500; letter-spacing: 1px; }
+.subtitle { color: #999; font-size: 12px; text-transform: uppercase; margin-top: 5px; letter-spacing: 2px; }
+.input-group { margin-bottom: 20px; }
+.input-label { display: block; font-size: 14px; color: #555; margin-bottom: 8px; font-weight: 500; }
+.flat-input { width: 100%; padding: 12px; font-size: 14px; color: #333; background-color: #f8f9fa; border: 1px solid #e1e4e8; border-radius: 4px; outline: none; transition: all 0.2s ease; box-sizing: border-box; }
+.flat-input:focus { background-color: #fff; border-color: #333; }
+.password-wrapper { position: relative; }
+.toggle-icon { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #999; display: flex; padding: 4px; }
+.toggle-icon:hover { color: #333; }
+.icon-svg { width: 20px; height: 20px; }
+.error-banner { background-color: #fff1f0; border: 1px solid #ffa39e; color: #d93025; padding: 10px; font-size: 13px; margin-bottom: 20px; border-radius: 4px; text-align: center; }
+.actions { display: flex; flex-direction: column; gap: 12px; }
+.btn-flat { width: 100%; padding: 12px; font-size: 14px; cursor: pointer; border-radius: 4px; transition: background-color 0.2s; border: none; font-weight: 500; }
+.btn-flat.primary { background-color: #333; color: #fff; }
+.btn-flat.primary:hover { background-color: #000; }
+.btn-flat.primary:disabled { background-color: #ccc; cursor: not-allowed; }
+.register-link { text-align: center; font-size: 14px; color: #666; margin-top: 10px; }
+.register-link a { color: #333; font-weight: 600; cursor: pointer; text-decoration: underline; }
 </style>

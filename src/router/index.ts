@@ -2,6 +2,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import ReaderView from '@/views/ReaderView.vue'
 import Login from '@/views/Login.vue' // 1. 引入
+import Register from '@/views/Register.vue' // 1. 引入组件
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -23,6 +24,11 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: Login
+    },
+    { // 2. 添加新路由
+      path: '/register',
+      name: 'register',
+      component: Register
     }
   ]
 })
