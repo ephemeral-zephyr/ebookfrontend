@@ -44,14 +44,7 @@ const loadBooksList = async () => {
   }
 }
 
-// --- 2. 【新增】切换书籍事件 ---
-const handleSwitchBook = (id: number) => {
-  // 如果点击的是当前这本书，不刷新
-  if (Number(route.params.id) === id) return
-  
-  // 修改路由，watch 会自动处理加载逻辑
-  router.push(`/reader/${id}`)
-}
+
 
 // --- 核心逻辑：根据 ID 加载书籍 ---
 const loadBookFromRoute = async () => {
@@ -191,8 +184,6 @@ onBeforeUnmount(() => {
       @removeAnnotation="reader.removeAnnotation"
       @updateAnnotation="reader.updateAnnotation"
       @search="reader.doSearch"
-      
-      @switchBook="handleSwitchBook"
     />
 
     <div class="resize-handle" @mousedown="startResize"></div>

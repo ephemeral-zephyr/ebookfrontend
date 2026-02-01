@@ -200,6 +200,27 @@ const ArrowIcon = () => h('svg', {
 .btn-action:hover { color: #1677ff; }
 .btn-action.delete:hover { color: #ff4d4f; }
 
-.empty-state { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: #ccc; }
-.empty-state .icon { font-size: 32px; margin-bottom: 8px; }
+.empty-state {
+  /* 方案 A: 使用 Flexbox (推荐) */
+  flex: 1;            /* 占满剩余空间 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  
+  /* 方案 B: 使用 Absolute (如果不使用 flex) */
+  /*
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  */
+  
+  /* 视觉样式 */
+  color: #999;
+  text-align: center;
+  padding: 20px;
+}
+.icon { font-size: 32px; margin-bottom: 8px; }
 </style>

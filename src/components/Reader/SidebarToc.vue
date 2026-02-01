@@ -41,7 +41,7 @@ const emit = defineEmits<{
   (e: 'search', q: string): void
   (e: 'update:fontFamily', val: FontFamilyVal): void
   // 2. 【新增】切换书籍事件
-  (e: 'switchBook', id: number): void
+  
 }>()
 
 const panelTitle = computed(() => {
@@ -71,9 +71,11 @@ const onUpdateFontFamily = (val: string) => {
           <BookItem 
             v-for="book in books"
             :key="book.id"
+            :id="book.id"
             :title="book.title"
+            :author="book.author" 
+            :cover="book.cover" 
             :isActive="currentBookId === book.id"
-            @click="emit('switchBook', book.id)"
           />
           <div v-if="books.length === 0" class="empty-tip">暂无书籍</div>
         </div>

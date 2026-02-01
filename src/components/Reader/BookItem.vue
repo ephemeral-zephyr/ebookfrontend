@@ -1,66 +1,116 @@
 <script setup lang="ts">
-// 虽然我们只用 title，但为了兼容父组件传过来的参数不报错，
-// 我们保留其他 props 的定义（标为可选）
-defineProps<{
+import { useRouter } from 'vue-router'
+
+const props = defineProps<{
+  id: number       // 必须接收 id 用于跳转
   title: string
   author?: string 
-  cover?: string 
+  cover?: string   // 接收封面 URL
   isActive?: boolean
 }>()
 
-const emit = defineEmits<{
-  (e: 'click'): void
-}>()
+const router = useRouter()
+
+// 组件内部处理跳转逻辑
+const handleClick = () => {
+  if (props.isActive) return
+  router.push(`/reader/${props.id}`)
+}
 </script>
 
 <template>
   <div 
     class="book-item" 
     :class="{ active: isActive }"
-    @click="emit('click')"
+    @click="handleClick"
   >
-    <span class="icon">📄</span>
-    <span class="book-name" :title="title">{{ title }}</span>
+    <div class="cover-wrapper">
+      <img v-if="cover" :src="cover" class="book-cover" alt="cover" />
+      <span v-else class="icon">📄</span>
+    </div>
+
+    <div class="info">
+      <span class="book-name" :title="title">{{ title }}</span>
+      <span v-if="author" class="book-author" :title="author">{{ author }}</span>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .book-item {
   display: flex;
-  align-items: center;
-  padding: 10px 16px;
+  align-items: center; /* 垂直居中 */
+  padding: 8px 12px;
   cursor: pointer;
   transition: all 0.2s;
-  border-bottom: 1px solid #f5f5f5; /* 细分割线 */
-  gap: 8px; /* 图标和文字的间距 */
+  border-bottom: 1px solid #f5f5f5;
+  gap: 12px; /* 图片和文字的间距加大 */
+  height: 60px; /* 固定高度让列表更整齐 */
 }
 
 .book-item:hover {
   background: #fafafa;
 }
 
-/* 选中状态样式 */
 .book-item.active {
   background: #e6f7ff;
-  border-right: 3px solid #1677ff; /* 右侧高亮条 */
+  border-right: 3px solid #1677ff;
 }
 
+/* 封面容器 */
+.cover-wrapper {
+  width: 36px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0f0f0;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+/* 封面图片 */
+.book-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 默认图标 */
 .icon {
-  font-size: 14px;
+  font-size: 20px;
   color: #999;
 }
 
+/* 文字信息区域 */
+.info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+
 .book-name {
-  font-size: 13px;
+  font-size: 14px;
   color: #333;
-  /* 必须的：单行省略号处理 */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 1; /* 占满剩余空间 */
+  line-height: 1.4;
 }
 
-/* 选中时文字变蓝加粗 */
+.book-author {
+  font-size: 12px;
+  color: #999;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+/* 选中状态 */
 .book-item.active .book-name {
   color: #1677ff;
   font-weight: 600;
