@@ -125,6 +125,17 @@ export const useUserStore = defineStore('user', () => {
     router.push('/login')
   }
 
+  // --- E. 修改密码 ---
+  const updatePassword = async (pwdData: { old_pwd: string, new_pwd: string, re_pwd: string }) => {
+    try {
+      await http.patch('/api/user/updatePwd', pwdData)
+      return true
+    } catch (e) {
+      console.error('修改密码失败', e)
+      throw e
+    }
+  }
+
   // ★★★ 关键点：如果 store 初始化时有 token 但没用户信息，尝试获取一次
   if (token.value && userInfo.value.id === 0) {
     fetchUserInfo()
@@ -138,6 +149,7 @@ export const useUserStore = defineStore('user', () => {
     logout, 
     fetchUserInfo, // 导出
     updateProfile, // 导出
-    updateAvatar   // 导出
+    updateAvatar,   // 导出
+    updatePassword
   }
 })

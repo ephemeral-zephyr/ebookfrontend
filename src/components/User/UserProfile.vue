@@ -7,7 +7,9 @@ const emit = defineEmits<{
 }>()
 
 // 引入 handleAvatarChange
-const { userInfo, isEditing, form, toggleEdit, handleSave, initForm, handleAvatarChange } = useUserProfile()
+const { userInfo, isEditing, form, toggleEdit, handleSave, initForm, handleAvatarChange,
+        showPwdModal,pwdForm,openPwdModal,closePwdModal,handleUpdatePwd 
+      } = useUserProfile()
 
 // 引用隐藏的文件输入框
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -68,10 +70,39 @@ onMounted(() => {
         </div>
 
         <div class="action-buttons">
-          <button class="btn-primary" @click="isEditing ? handleSave() : toggleEdit()">
-            {{ isEditing ? '保存修改' : '编辑资料' }}
-          </button>
-          <button v-if="isEditing" class="btn-cancel" @click="toggleEdit">取消</button>
+  <button class="btn-primary" @click="isEditing ? handleSave() : toggleEdit()">
+    {{ isEditing ? '保存修改' : '编辑资料' }}
+  </button>
+  
+  <button v-if="!isEditing" class="btn-secondary" @click="openPwdModal">
+    修改密码
+  </button>
+
+  <button v-if="isEditing" class="btn-cancel" @click="toggleEdit">取消</button>
+        </div>
+
+        <div v-if="showPwdModal" class="modal-overlay">
+          <div class="modal-content">
+            <h3>修改密码</h3>
+            
+            <div class="form-item">
+              <label>原密码</label>
+              <input type="password" v-model="pwdForm.old_pwd" placeholder="请输入原密码" />
+            </div>
+            <div class="form-item">
+              <label>新密码</label>
+              <input type="password" v-model="pwdForm.new_pwd" placeholder="请输入新密码" />
+            </div>
+            <div class="form-item">
+              <label>确认新密码</label>
+              <input type="password" v-model="pwdForm.re_pwd" placeholder="请再次输入新密码" />
+            </div>
+
+            <div class="modal-actions">
+              <button class="btn-cancel" @click="closePwdModal">取消</button>
+              <button class="btn-primary" @click="handleUpdatePwd">确认修改</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -226,6 +257,67 @@ onMounted(() => {
 .btn-cancel:hover {
   color: var(--text-primary);
   border-color: var(--text-secondary);
+}
+/* 模态框遮罩 */
+.modal-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  backdrop-filter: blur(4px);
+}
+
+/* 模态框内容 */
+.modal-content {
+  background: var(--surface-bg);
+  padding: 24px;
+  border-radius: 12px;
+  width: 320px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+  border: 1px solid var(--border-color);
+}
+
+.modal-content h3 {
+  margin-top: 0;
+  margin-bottom: 20px;
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.form-item {
+  margin-bottom: 16px;
+}
+
+.form-item label {
+  display: block;
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.form-item input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--app-bg);
+  color: var(--text-primary);
+  outline: none;
+  box-sizing: border-box; /* 关键：防止 padding 撑破宽度 */
+}
+
+.form-item input:focus {
+  border-color: #1677ff;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
 }
 
 @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }

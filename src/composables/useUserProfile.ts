@@ -65,14 +65,60 @@ export function useUserProfile() {
     }
   }
 
+  // --- 新增：密码修改相关逻辑 ---
+  const showPwdModal = ref(false)
+  const pwdForm = reactive({
+    old_pwd: '',
+    new_pwd: '',
+    re_pwd: ''
+  })
+
+  const openPwdModal = () => {
+    pwdForm.old_pwd = ''
+    pwdForm.new_pwd = ''
+    pwdForm.re_pwd = ''
+    showPwdModal.value = true
+  }
+
+  const closePwdModal = () => {
+    showPwdModal.value = false
+  }
+
+  const handleUpdatePwd = async () => {
+    // 前端校验
+    if (!pwdForm.old_pwd || !pwdForm.new_pwd || !pwdForm.re_pwd) {
+      alert('请填写完整信息')
+      return
+    }
+    if (pwdForm.new_pwd !== pwdForm.re_pwd) {
+      alert('两次新密码输入不一致')
+      return
+    }
+    
+    try {
+      await userStore.updatePassword(pwdForm)
+      alert('密码修改成功，请重新登录')
+      userStore.logout() // 修改密码后通常强制重新登录
+      closePwdModal()
+    } catch (e: any) {
+      const msg = e.message || '修改失败'
+      alert(msg)
+    }
+  }
+
   return {
     userInfo,
     form,
     isEditing,
     isSaving,
+    showPwdModal,
+    pwdForm,
     toggleEdit,
     handleSave,
     initForm,
-    handleAvatarChange // 导出给组件用
+    handleAvatarChange, // 导出给组件用
+    openPwdModal,
+    closePwdModal,
+    handleUpdatePwd
   }
 }
