@@ -50,13 +50,7 @@ export const useUserStore = defineStore('user', () => {
       token.value = data.token
       localStorage.setItem('token', data.token)
       
-      // 填充状态
-      userInfo.value = {
-        id: data.id,
-        username: data.username,
-        email: data.email || '',
-        avatar: data.avatar || ''
-      }
+      await fetchUserInfo() // 获取用户信息
       
       router.push('/')
       return true
