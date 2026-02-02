@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue' // 引入 ref
 import { useUserProfile } from '@/composables/useUserProfile'
 
 const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const { userInfo, isEditing, form, toggleEdit, handleSave, initForm } = useUserProfile()
+// 引入 handleAvatarChange
+const { userInfo, isEditing, form, toggleEdit, handleSave, initForm, handleAvatarChange } = useUserProfile()
+
+// 引用隐藏的文件输入框
+const fileInput = ref<HTMLInputElement | null>(null)
+
+const triggerFileInput = () => {
+  fileInput.value?.click()
+}
 
 onMounted(() => {
   initForm()
@@ -24,25 +32,39 @@ onMounted(() => {
 
     <div class="profile-content">
       <div class="avatar-section">
-        <img :src="userInfo.avatar || '/default-avatar.png'" class="avatar-large" alt="头像" />
-        <button class="btn-secondary">更换头像</button>
+        <img 
+          :src="userInfo.avatar || '/default-avatar.png'" 
+          class="avatar-large" 
+          alt="头像" 
+        />
+        
+        <input 
+          type="file" 
+          ref="fileInput" 
+          style="display: none" 
+          accept="image/*"
+          @change="handleAvatarChange"
+        />
+        
+        <button class="btn-secondary" @click="triggerFileInput">更换头像</button>
       </div>
 
       <div class="info-section">
         <div class="info-item">
           <label>用户 ID</label>
-          <span class="readonly-text">{{ userInfo.id }}</span>
+          <span class="readonly-text">{{ userInfo.id || '加载中...' }}</span>
         </div>
 
         <div class="info-item">
           <label>用户名</label>
           <input v-if="isEditing" v-model="form.username" class="input-edit" />
-          <span v-else class="readonly-text">{{ userInfo.username }}</span>
+          <span v-else class="readonly-text">{{ userInfo.username || '未设置' }}</span>
         </div>
         
         <div class="info-item">
           <label>邮箱</label>
-          <span>{{ userInfo.email || '未绑定' }}</span>
+          <input v-if="isEditing" v-model="form.email" class="input-edit" placeholder="绑定邮箱" />
+          <span v-else class="readonly-text">{{ userInfo.email || '未绑定' }}</span>
         </div>
 
         <div class="action-buttons">

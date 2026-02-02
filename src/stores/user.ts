@@ -7,77 +7,137 @@ import router from '@/router'
 interface UserInfo {
   id: number
   username: string
-  email: string   // 新增
-  avatar: string  // 新增
+  email: string
+  avatar: string
 }
-export const useUserStore = defineStore('user', () => {
-  const token = ref(localStorage.getItem('token') || '')
-  // 2. 初始化时给一个默认 ID (0 表示未登录/访客)
-  const userInfo = ref<UserInfo>({ id: 0, username: '',email: '', avatar: '' })
 
-  const login = async (username: string, password: string,code: string) => {
+export const useUserStore = defineStore('user', () => {
+  // 1. 初始化 Token
+  const token = ref(localStorage.getItem('token') || '')
+  
+  // 2. 初始化用户信息 (默认空)
+  const userInfo = ref<UserInfo>({ id: 0, username: '', email: '', avatar: '' })
+
+  // --- A. 获取用户信息 (关键修复) ---
+  // 页面刷新时调用此方法恢复数据
+  const fetchUserInfo = async () => {
+    if (!token.value) return
     try {
-      // 后端 UserLoginDTO 需要加 code 字段，或者这里改 URL传参
-      // 建议后端 DTO 加字段，这里直接传对象
-      // 1. 【修改】路径改为 /api/user/login
-      // 注意：这里 res 已经是 response.data (即后端返回的 Result 对象)
-      const res: any = await http.post('/api/user/login', { username, password,code })
+      // 假设后端接口是 GET /api/user/me 或 /api/user/info
+      // 如果你还没有这个接口，请在后端补充，或者暂时用 localStorage 存用户信息
+      const res: any = await http.get('/api/user/info') 
+      const data = res.data
       
-      // 2. 【修改】从 res.data 中提取 token 和 username
-      const data = res.data 
+      userInfo.value = {
+        id: data.id,
+        username: data.username,
+        email: data.email || '',
+        avatar: data.avatar || ''
+      }
+    } catch (error) {
+      console.error('获取用户信息失败', error)
+      // 如果获取失败（比如 token 过期），执行登出
+      // logout() 
+    }
+  }
+
+  // --- B. 登录逻辑 (保持现有逻辑，顺便存一下) ---
+  const login = async (username: string, password: string, code: string) => {
+    try {
+      const res: any = await http.post('/api/user/login', { username, password, code })
+      const data = res.data
       
       token.value = data.token
-      // 3. 登录成功后，保存后端返回的 id 和 username
-      // 假设后端返回的数据结构是 { id: 1, username: 'admin', token: '...' }
-      userInfo.value = {
-        id: data.id,        // 👈 关键：这里要接收 ID
-        username: data.username,
-        email: data.email || '',     // 如果后端没传，给个空字符串兜底
-        avatar: data.avatar || ''    // 同上
-      }
-      //userInfo.value.username = data.username // 现在后端会返回 username 了
-
       localStorage.setItem('token', data.token)
+      
+      // 填充状态
+      userInfo.value = {
+        id: data.id,
+        username: data.username,
+        email: data.email || '',
+        avatar: data.avatar || ''
+      }
+      
       router.push('/')
       return true
     } catch (error) {
       console.error('登录失败', error)
-      throw error // 继续抛出，让 Login.vue 显示错误信息
+      throw error
     }
   }
 
-  // const register = async (username: string, password: string) => {
-  //   // 3. 【修改】路径改为 /api/user/register
-  //   await http.post('/api/user/register', { username, password })
-  // }
+  // --- C. 更新用户信息 ---
+  const updateProfile = async (data: { username?: string, email?: string }) => {
+    try {
+      // 调用后端更新接口
+      await http.put('/api/user/update', data)
+      // 更新成功后，同步修改本地状态
+      if (data.username) userInfo.value.username = data.username
+      if (data.email) userInfo.value.email = data.email
+      return true
+    } catch (e) {
+      console.error('更新失败', e)
+      throw e
+    }
+  }
+
+  // --- D. 上传头像 ---
+  const updateAvatar = async (file: File) => {
+    try {
+      const formData = new FormData()
+      formData.append('avatar', file)
+      
+      // 假设后端接口返回新的头像 URL
+      const res: any = await http.post('/api/user/avatar', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+      
+      // 更新本地状态
+      if (res.data) {
+        userInfo.value.avatar = res.data
+      }
+      return res.data.avatar
+    } catch (e) {
+      console.error('头像上传失败', e)
+      throw e
+    }
+  }
+
   const register = async (username: string, password: string, email: string, avatarFile: File | null, code: string) => {
-    // 1. 使用 FormData 构建数据，因为包含文件
+    // ... (保持你现有的 register 代码不变) ...
     const formData = new FormData()
     formData.append('username', username)
     formData.append('password', password)
     formData.append('email', email)
-    formData.append('code', code) // 👈 追加 code
-    if (avatarFile) {
-      formData.append('avatar', avatarFile)
-    }
+    formData.append('code', code)
+    if (avatarFile) formData.append('avatar', avatarFile)
 
-    // 2. 发送请求 (注意：这里假设后端支持 multipart/form-data)
-    // 如果你的后端目前不支持文件，可以先传 null，后续再对接
     const res = await http.post('/api/user/register', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data'
-      }
+      headers: { 'Content-Type': 'multipart/form-data' }
     })
-    
     return res.data
   }
 
   const logout = () => {
     token.value = ''
-    userInfo.value = { id: 0, username: '' ,email: '', avatar: ''} // 登出重置
+    userInfo.value = { id: 0, username: '', email: '', avatar: '' }
     localStorage.removeItem('token')
     router.push('/login')
   }
 
-  return { token, userInfo, login, register, logout }
+  // ★★★ 关键点：如果 store 初始化时有 token 但没用户信息，尝试获取一次
+  if (token.value && userInfo.value.id === 0) {
+    fetchUserInfo()
+  }
+
+  return { 
+    token, 
+    userInfo, 
+    login, 
+    register, 
+    logout, 
+    fetchUserInfo, // 导出
+    updateProfile, // 导出
+    updateAvatar   // 导出
+  }
 })
