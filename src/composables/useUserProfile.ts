@@ -35,8 +35,9 @@ export function useUserProfile() {
       })
       isEditing.value = false
       alert('修改成功') // 或者用你的全局 Message 组件
-    } catch (e) {
-      alert('修改失败，请稍后重试')
+    } catch (e:any) {
+      const msg = e.message || '修改失败，请稍后重试'
+      alert(msg)
     } finally {
       isSaving.value = false
     }
