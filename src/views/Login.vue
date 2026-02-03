@@ -44,7 +44,7 @@ const {
           <input 
             v-model="form.username" 
             type="text" 
-            placeholder="请输入用户名"
+            placeholder="请输入用户名或邮箱"
             class="flat-input"
           >
         </div>
