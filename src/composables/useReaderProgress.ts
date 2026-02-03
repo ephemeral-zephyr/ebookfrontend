@@ -91,7 +91,10 @@ export function useReaderProgress(
         percentage: progress.value,
         updatedAt: now
       })
-      await db.books.update(bookId.value, { progress: progress.value })
+      // 这样防止因为 locations 没加载完而把书架进度覆盖成 0
+      if (locationsReady.value || progress.value > 0) {
+        await db.books.update(bookId.value, { progress: progress.value })
+      }
 
       // B. 存云端
       if (userStore.token) {

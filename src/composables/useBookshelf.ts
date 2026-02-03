@@ -5,7 +5,6 @@ import { useUserStore } from '@/stores/user'
 import { uploadBookToCloud, getBooksFromCloud, deleteBookFromCloud } from '@/api/reader'
 import ePub from 'epubjs'
 
-// 定义接口并导出，方便组件使用
 export interface DisplayBook {
   localId?: number
   cloudId?: number
@@ -31,6 +30,14 @@ export function useBookshelf() {
     try {
       // 1. 获取本地书籍
       const localBooks = await db.books.where('userId').equals(currentUserId.value).toArray()
+      
+      // 🕵️‍♂️【侦探日志】看看 db.books 里到底有多少进度
+      console.group('📚 书架数据检查')
+      localBooks.forEach(b => {
+         console.log(`书名: ${b.title}, ID: ${b.id}, Progress字段: ${b.progress}`)
+      })
+      console.groupEnd()
+
       const bookMap = new Map<string, DisplayBook>()
       
       for (const lb of localBooks) {
@@ -38,7 +45,7 @@ export function useBookshelf() {
         const key = `${lb.title}-${lb.author}`
         bookMap.set(key, {
           localId: lb.id,
-          cloudId: lb.cloudId,
+          cloudId: lb.cloudId, // 这里可能还是 undefined
           title: lb.title,
           author: lb.author,
           coverSrc: coverUrl,
@@ -61,7 +68,19 @@ export function useBookshelf() {
             const fullCoverUrl = cb.coverPath.startsWith('http') ? cb.coverPath : baseURL + cb.coverPath
 
             if (existing) {
+              // ✅【核心修复 1】：如果匹配到了，更新内存状态
               existing.cloudId = cb.id
+              
+              // ✅【核心修复 2】：自我修复机制！
+              // 如果本地数据库里缺 cloudId，趁机给它补上
+              if (existing.localId) {
+                 const dbBook = localBooks.find(b => b.id === existing.localId)
+                 if (dbBook && !dbBook.cloudId) {
+                    console.log(`[自动修复] 关联云端书籍: ${existing.title}, CloudID: ${cb.id}`)
+                    await db.books.update(existing.localId, { cloudId: cb.id })
+                 }
+              }
+
             } else {
               bookMap.set(key, {
                 cloudId: cb.id,
@@ -105,8 +124,8 @@ export function useBookshelf() {
     const fileBlob = new Blob([arrayBuffer], { type: 'application/epub+zip' })
     const fileObj = new File([fileBlob], fileName, { type: 'application/epub+zip' })
 
-    // 存入 IndexedDB
-    await db.books.add({
+    // ✅【修改点 1】：获取插入后的 localId
+    const localId = await db.books.add({
       userId: userStore.userInfo?.id || 0,
       title: metadata.title || '未知标题',
       author: metadata.creator || '未知作者',
@@ -114,7 +133,7 @@ export function useBookshelf() {
       cover: safeCover,
       addTime: Date.now(),
       progress: 0
-    })
+    }) as number // 类型断言
 
     // 上传到云端
     if (userStore.token) {
@@ -124,7 +143,18 @@ export function useBookshelf() {
       formData.append('cover', cloudCover, 'cover.jpg')
       formData.append('title', metadata.title || '未知标题')
       formData.append('author', metadata.creator || 'Unknown')
-      await uploadBookToCloud(formData)
+      
+      try {
+        const res: any = await uploadBookToCloud(formData)
+        // ✅【核心修复 3】：上传成功后，立即把 CloudID 更新回本地数据库
+        if (res.data && res.data.id) {
+           console.log(`[导入成功] 获得 CloudID: ${res.data.id}，正在绑定...`)
+           await db.books.update(localId, { cloudId: res.data.id })
+           // 如果不更新，下次进阅读器还是会报 "没有cloudId"
+        }
+      } catch (err) {
+        console.error('书籍上传云端失败，仅本地保存', err)
+      }
     }
   }
 
@@ -136,7 +166,7 @@ export function useBookshelf() {
       const buffer = await file.arrayBuffer()
       await processAndSaveBook(buffer, file.name)
       await loadBooks()
-      return true // 返回成功标志
+      return true
     } catch (e) {
       console.error(e)
       throw new Error('导入失败，请确保是有效的 EPUB 文件')
@@ -189,6 +219,7 @@ export function useBookshelf() {
       const coverRes = await fetch(book.coverSrc)
       const coverBlob = await coverRes.blob()
 
+      // ✅【修改点 2】：下载时也记得存 cloudId
       await db.books.add({
         userId: userStore.userInfo?.id || 0,
         title: book.title,
@@ -196,7 +227,7 @@ export function useBookshelf() {
         data: fileBlob,
         cover: coverBlob,
         addTime: Date.now(),
-        cloudId: book.cloudId,
+        cloudId: book.cloudId, // 必须存！
         progress: 0
       })
       await loadBooks()

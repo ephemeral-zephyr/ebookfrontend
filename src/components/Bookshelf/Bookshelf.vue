@@ -136,8 +136,8 @@ const openBook = (localId?: number) => {
               <span v-if="!book.isDownloaded" class="badge-cloud">云端</span>
             </div>
             
-            <div class="progress-track" v-if="book.isDownloaded && book.progress > 0">
-               <div class="progress-fill" :style="{ width: (book.progress * 100) + '%' }"></div>
+            <div class="progress-track">
+                <div class="progress-fill" v-if="book.progress > 0" :style="{ width: (book.progress * 100) + '%' }"></div>
             </div>
           </div>
         </div>
@@ -177,17 +177,13 @@ const openBook = (localId?: number) => {
 </template>
 
 <style scoped>
-
 .bookshelf-container {
   padding: 40px;
   max-width: 1280px;
   margin: 0 auto;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   min-height: 100vh;
-  
-  /* ✅ 1. 背景不再自己定义，而是直接用全局变量，或者设为透明(透出父级背景) */
-  /* 如果你的主内容区有背景色，这里可以是 transparent */
-  color: var(--text-primary); 
+  color: var(--text-primary);
 }
 
 /* --- 头部 --- */
@@ -197,24 +193,20 @@ const openBook = (localId?: number) => {
   align-items: center;
   margin-bottom: 32px;
   padding-bottom: 20px;
-  /* ✅ 2. 使用全局边框变量 */
-  border-bottom: 1px solid var(--border-color); 
+  border-bottom: 1px solid var(--border-color);
 }
 
 .title-group h1 {
   font-size: 28px;
   font-weight: 700;
-  /* ✅ 3. 使用全局主文字色 */
-  color: var(--text-primary); 
+  color: var(--text-primary);
   margin: 0;
 }
 
 .book-count {
   font-size: 13px;
-  /* ✅ 4. 使用全局次要文字色 */
   color: var(--text-secondary);
-  /* ✅ 5. 使用全局悬停/浅底色变量 */
-  background: var(--hover-bg); 
+  background: var(--hover-bg);
   padding: 2px 8px;
   border-radius: 99px;
   margin-left: 10px;
@@ -225,83 +217,7 @@ const openBook = (localId?: number) => {
   gap: 12px;
 }
 
-.btn-main {
-  width: 72%;
-  height: 40px;
-  border-radius: 20px; /* 胶囊按钮，更像阅读 App */
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-
-  font-size: 14px;
-  font-weight: 500;
-
-  border: none;
-  cursor: pointer;
-
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.btn-main.read {
-  background-color: #2563eb;
-  color: #fff;
-}
-
-.btn-main.read:hover {
-  background-color: #1e40af;
-}
-
-.btn-main.download {
-  background-color: rgba(255, 255, 255, 0.15);
-  color: #fff;
-}
-
-.btn-main.download:hover {
-  background-color: rgba(255, 255, 255, 0.25);
-}
-
-.btn-main.download:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btn-icon-delete {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-
-  background: rgba(0, 0, 0, 0.45);
-  border: none;
-  color: #fff;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  opacity: 0;
-  transition: opacity 0.15s, background-color 0.15s;
-}
-
-.book-card:hover .btn-icon-delete {
-  opacity: 1;
-}
-
-.btn-icon-delete:hover {
-  background: rgba(239, 68, 68, 0.85);
-}
-
-.hover-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* --- 顶部按钮 --- */
+/* --- 顶部操作按钮 --- */
 .btn-modern {
   display: inline-flex;
   align-items: center;
@@ -316,19 +232,17 @@ const openBook = (localId?: number) => {
   transition: all 0.2s;
 }
 
-/* 主按钮保持你的品牌色（通常主色不随日夜模式大变，或者你有 --primary-color） */
 .btn-modern.primary {
-  background-color: #1f2937; /* 如果你有 var(--primary-color) 建议替换这个 */
-  color: white; 
+  background-color: #1f2937;
+  color: white;
 }
-/* 深色模式下主按钮可能需要变亮一点，如果有全局 dark 类可以微调，否则保持深色也没问题 */
 
 .btn-modern.secondary {
-  /* ✅ 6. 背景跟随卡片/表面色 */
-  background-color: var(--surface-bg); 
+  background-color: var(--surface-bg);
   border-color: var(--border-color);
   color: var(--text-primary);
 }
+
 .btn-modern.secondary:hover {
   background-color: var(--hover-bg);
 }
@@ -351,8 +265,6 @@ const openBook = (localId?: number) => {
 .book-card:hover {
   border-color: #2563eb;
   background-color: var(--hover-bg);
-  box-shadow: none;
-  transform: none;
 }
 
 .cover-area {
@@ -363,7 +275,6 @@ const openBook = (localId?: number) => {
   align-items: center;
   justify-content: center;
 }
-
 
 .book-cover {
   width: 100%;
@@ -382,14 +293,17 @@ const openBook = (localId?: number) => {
   font-weight: 800;
 }
 
+/* --- 封面悬浮动作 --- */
 .hover-actions {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55); /* 扁平：单一纯色半透明 */
+  background: rgba(0, 0, 0, 0.55);
   opacity: 0;
   display: flex;
+  flex-direction: column; /* 纵向排列按钮 */
   justify-content: center;
   align-items: center;
+  gap: 12px;
   transition: opacity 0.15s;
 }
 
@@ -397,124 +311,137 @@ const openBook = (localId?: number) => {
   opacity: 1;
 }
 
-
-/* --- 悬浮遮罩调整 --- */
-.action-buttons {
+.btn-main {
+  width: 72%;
+  height: 40px;
+  border-radius: 20px;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  padding: 0 24px; /* 增加内边距，防止按钮太宽贴边 */
-  box-sizing: border-box;
   align-items: center;
-}
-
-/* --- 按钮通用样式 --- */
-.btn-hero {
-  height: 36px;
-  border-radius: 6px;
+  justify-content: center;
+  gap: 8px;
   font-size: 14px;
   font-weight: 500;
-  border: 1px solid transparent;
-  box-shadow: none;
-  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.15s;
 }
 
-
-/* 1. 阅读按钮 (主色) */
-.btn-hero.read {
+.btn-main.read {
   background-color: #2563eb;
   color: #fff;
 }
 
-.btn-hero.read:hover {
+.btn-main.read:hover {
   background-color: #1e40af;
 }
 
-
-/* 2. 下载按钮 (白色) */
-.btn-hero.download {
-  background: transparent;
-  border: 1px solid rgba(255,255,255,0.5);
+.btn-main.download {
+  background-color: rgba(255, 255, 255, 0.15);
   color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
-.btn-hero.download:hover {
-  background: rgba(255,255,255,0.1);
+.btn-main.download:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.25);
 }
 
+.btn-icon-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
 
-/* 3. ✅ 删除按钮 (新增样式：淡红色背景 + 红色文字) */
-.btn-hero.delete {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+
+  border: none;
   background: transparent;
-  border: 1px solid rgba(255,255,255,0.35);
-  color: #fca5a5;
+  color: rgba(255, 255, 255, 0.65);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  cursor: pointer;
+  opacity: 0;
+  transition: 
+    color 0.15s ease,
+    background-color 0.15s ease,
+    opacity 0.15s ease;
 }
 
-.btn-hero.delete:hover {
-  background: rgba(239, 68, 68, 0.15);
+/* 卡片 hover 时显示按钮 */
+.book-card:hover .btn-icon-delete {
+  opacity: 1;
 }
 
-
-/* (深色模式适配) */
-:global(.dark) .btn-hero.delete {
-  background-color: rgba(220, 38, 38, 0.15); /* 深色模式下的半透明红 */
-  color: #fca5a5; /* 亮粉色文字 */
+/* hover：只是高亮，不变红 */
+/* 关键点：hover 即变红 */
+.btn-icon-delete:hover {
+  color: #ef4444;
+  background-color: rgba(239, 68, 68, 0.15);
+  border-radius: 50%;
 }
-:global(.dark) .btn-hero.delete:hover {
+
+/* 点击时更深一点 */
+.btn-icon-delete:active {
+  color: #dc2626;
   background-color: rgba(220, 38, 38, 0.25);
 }
 
+
 /* --- 信息区域 --- */
 .info-area {
-  padding: 10px 12px 12px;
+  padding: 12px;
   border-top: 1px solid var(--border-color);
-  background: transparent;
 }
-
 
 .book-title {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-
-.author {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
 
 .book-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  margin-top: 4px;
 }
 
 .author {
-  color: var(--text-secondary); /* ✅ */
+  font-size: 12px;
+  color: var(--text-secondary);
   max-width: 100px;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .badge-cloud {
-  background: var(--hover-bg); /* ✅ */
+  font-size: 11px;
+  background: var(--hover-bg);
   color: #2563eb;
-  padding: 2px 6px;
+  padding: 1px 6px;
   border-radius: 4px;
 }
 
-/* 进度条 */
+/* --- 进度条 --- */
 .progress-track {
-  height: 3px;
-  background: var(--border-color);
+  height: 4px;
+  background-color: var(--border-color);
+  border-radius: 2px;
+  margin-top: 10px;
+  overflow: hidden;
 }
 
 .progress-fill {
-  background: #2563eb;
+  height: 100%;
+  background-color: #3b82f6;
+  transition: width 0.3s ease-out;
 }
 
 /* --- 弹窗 --- */
@@ -529,22 +456,21 @@ const openBook = (localId?: number) => {
 }
 
 .flat-modal {
-  background: var(--surface-bg); /* ✅ */
+  background: var(--surface-bg);
   width: 400px;
   padding: 24px;
   border-radius: 12px;
+  border: 1px solid var(--border-color);
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
-  border: 1px solid var(--border-color); /* ✅ */
 }
 
 .flat-modal h3 {
-  margin-top: 0;
-  color: var(--text-primary); /* ✅ */
+  margin: 0 0 12px 0;
 }
 
 .modal-desc {
   font-size: 14px;
-  color: var(--text-secondary); /* ✅ */
+  color: var(--text-secondary);
   margin-bottom: 20px;
 }
 
@@ -552,23 +478,24 @@ const openBook = (localId?: number) => {
   position: relative;
   margin-bottom: 20px;
 }
+
 .input-icon {
   position: absolute;
   left: 10px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--text-secondary); /* ✅ */
+  color: var(--text-secondary);
 }
 
 .flat-input {
   width: 100%;
   padding: 10px 10px 10px 36px;
-  border: 1px solid var(--border-color); /* ✅ */
+  border: 1px solid var(--border-color);
   border-radius: 6px;
-  box-sizing: border-box;
-  background: transparent; /* ✅ 让它透出卡片背景 */
-  color: var(--text-primary); /* ✅ */
+  background: transparent;
+  color: var(--text-primary);
 }
+
 .flat-input:focus {
   outline: none;
   border-color: #2563eb;
@@ -583,21 +510,32 @@ const openBook = (localId?: number) => {
 .btn-text {
   background: none;
   border: none;
-  color: var(--text-secondary); /* ✅ */
+  color: var(--text-secondary);
   cursor: pointer;
   padding: 8px 16px;
-}
-.btn-text:hover {
-  color: var(--text-primary); /* ✅ */
 }
 
 /* --- 空状态 --- */
 .empty-state {
   text-align: center;
   padding: 80px 0;
-  color: var(--text-secondary); /* ✅ */
+  color: var(--text-secondary);
 }
+
 .empty-icon svg {
-    stroke: var(--border-color); /* ✅ 空状态图标颜色也跟随主题 */
+  stroke: var(--border-color);
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 </style>
