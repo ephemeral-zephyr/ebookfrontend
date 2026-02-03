@@ -55,6 +55,7 @@ const panelTitle = computed(() => {
 const onUpdateFontFamily = (val: string) => {
   emit('update:fontFamily', val as FontFamilyVal)
 }
+
 </script>
 
 <template>
