@@ -5,6 +5,9 @@ import { useUserStore } from '@/stores/user'
 import { saveSettingsToCloud, getSettingsFromCloud } from '@/api/reader'
 import type { Theme } from '@/composables/types'
 
+// 🛑 1. 在函数外部或顶部定义一个标志位
+let isColorHookRegistered = false
+
 const theme = ref<Theme>('light')
 const brightness = ref(1.0) // 1.0 = 最亮, 0.4 = 最暗
 let isThemesRegistered = false
@@ -208,25 +211,81 @@ export function useReaderColor(getRendition: () => Rendition | null) {
     // 强制刷新 iframe 内部样式
     const cleanBg = bg.replace('!important', '').trim()
     const cleanColor = color.replace('!important', '').trim()
+
+    const paintColor = (contents: any) => {
+        if (contents.document && contents.document.body) {
+            // 强行注入样式，防止被字体重置冲掉
+            contents.document.body.style.setProperty('background-color', cleanBg, 'important')
+            contents.document.body.style.setProperty('color', cleanColor, 'important')
+            // 顺便把过渡加上
+            contents.document.body.style.transition = 'background-color 0.3s, color 0.3s'
+        }
+    }
     
-    const contents = r.getContents() as any
-    const updateDom = (c: any) => {
-      if (c.document && c.document.body) {
-        c.document.body.style.setProperty('background-color', cleanBg, 'important')
-        c.document.body.style.setProperty('color', cleanColor, 'important')
-        c.document.body.style.transition = 'background-color 0.3s, color 0.3s'
-      }
+    // A. 立即执行一次 (针对当前已经存在的页面)
+    const contents = r.getContents()
+    if (Array.isArray(contents)) {
+        contents.forEach(paintColor)
+    } else if (contents) {
+        paintColor(contents)
     }
 
-    if (Array.isArray(contents)) {
-      contents.forEach(updateDom)
-    } else if (contents) {
-      updateDom(contents)
+    // B. 注册为钩子 (针对未来所有的页面重绘，包括字体切换、翻页)
+    // 只有第一次调用 apply 时注册，防止重复注册导致性能问题
+    if (!isColorHookRegistered) {
+        r.hooks.content.register(paintColor)
+        // 注意：这里我们不能简单地设为 true，因为 theme 变了 paintColor 里的闭包变量(颜色)也要变
+        // 但 Epub.js 的 hooks 比较简单，最好的办法是每次 apply 先清除旧钩子（如果支持）或者利用 themes.select 兜底
+        
+        // 💡 修正策略：
+        // Epub.js 的 hooks 注册后很难单独移除某个匿名函数。
+        // 所以我们用一个“全局”的 ref 或者在 paintColor 内部读取最新的 ref 值。
+        // 但为了简单有效，我们利用 r.views() 遍历刷新更稳妥。
+        
+        // 实际上，为了让上面的 B 步骤生效且支持换颜色，我们换一种写法：
+        // 不在这里注册带闭包的 hook，而是单独注册一个“读取当前最新颜色”的 hook。
     }
   }
+
+  // 🔥🔥🔥【补充修复】：在 onMounted 或 init 时注册一个“动态钩子” 🔥🔥🔥
+  // 把它放在 apply 函数外面，作为 useReaderColor 的初始化逻辑
+  const registerDynamicHook = () => {
+      const r = getRendition()
+      if (!r || isColorHookRegistered) return
+      
+      r.hooks.content.register((contents: any) => {
+          // 这个钩子在每次渲染时触发，它去读取“当前最新”的 theme 对应的颜色
+          // 这样就不怕 apply 里闭包变量过期了
+          
+          let bg, color
+          if (theme.value === 'custom') {
+              bg = customBackgroundColor.value
+              color = customTextColor.value
+          } else {
+              // @ts-ignore
+              const targetTheme = THEME_LIST[theme.value] || THEME_LIST['light']
+              bg = targetTheme.body.background
+              color = targetTheme.body.color
+          }
+          
+          const cleanBg = bg.replace('!important', '').trim()
+          const cleanColor = color.replace('!important', '').trim()
+          
+          if (contents.document && contents.document.body) {
+              contents.document.body.style.setProperty('background-color', cleanBg, 'important')
+              contents.document.body.style.setProperty('color', cleanColor, 'important')
+          }
+      })
+      isColorHookRegistered = true
+  }
+
   onMounted(async () => {
     await loadSettings()
-    if (getRendition()) apply()
+    const r = getRendition()
+    if (r) {
+        registerDynamicHook() // ✅ 注册动态钩子
+        apply()
+    }
   })
 
   // 监听变化

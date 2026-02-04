@@ -78,22 +78,28 @@ export function useReaderProgress(
   }
 
   // 2. 保存进度
+  // useReaderProgress.ts
+
+  // 2. 保存进度
   const saveProgress = async (cfi: string) => {
-    if (!bookId.value) return
+    // 1. 此时就把当前的 ID 存下来，不要等到 setTimeout 里再去读 bookId.value
+    const currentId = bookId.value 
+    if (!currentId) return
     
     const now = Date.now()
+    const currentPercentage = progress.value // 同理，锁定当前的进度值
 
     try {
-      // A. 存本地 (用本地 ID)
+      // A. 存本地
       await db.progress.put({
-        bookId: bookId.value,
+        bookId: currentId, // ✅ 使用锁定的 ID
         cfi: cfi,
-        percentage: progress.value,
+        percentage: currentPercentage,
         updatedAt: now
       })
-      // 这样防止因为 locations 没加载完而把书架进度覆盖成 0
-      if (locationsReady.value || progress.value > 0) {
-        await db.books.update(bookId.value, { progress: progress.value })
+      
+      if (locationsReady.value || currentPercentage > 0) {
+        await db.books.update(currentId, { progress: currentPercentage })
       }
 
       // B. 存云端
@@ -101,14 +107,15 @@ export function useReaderProgress(
         if (syncTimer) clearTimeout(syncTimer)
         
         syncTimer = setTimeout(async () => {
-          // 【核心修改】：获取 cloudId 再上传
-          const realCloudId = await getCloudId(bookId.value)
+          // ✅ 这里的 currentId 是 2 秒前那个正确的 ID
+          // 哪怕用户现在已经退出了页面，这个上传依然能正确完成
+          const realCloudId = await getCloudId(currentId)
           
           if (realCloudId) {
             saveProgressToCloud({
-              bookId: realCloudId, // 用 cloudId 发给后端
+              bookId: realCloudId,
               cfi: cfi,
-              percentage: progress.value,
+              percentage: currentPercentage,
               updatedAt: now
             }).catch(err => console.error('云端同步失败', err))
           }

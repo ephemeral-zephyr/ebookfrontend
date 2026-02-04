@@ -1,6 +1,6 @@
 import { ref, type Ref, watch } from 'vue'
 import type { Book, Rendition } from 'epubjs'
-import type { Annotation } from './types'
+import type { Annotation,CurrentBookContext } from './types'
 import { db } from '@/db'
 import { useUserStore } from '@/stores/user' // 1. 引入用户 Store
 import { 
@@ -9,10 +9,12 @@ import {
   deleteAnnotationFromCloud 
 } from '@/api/reader' // 2. 引入 API
 
+
 export function useReaderAnnotations(
   getBook: () => Book | null,
   getRendition: () => Rendition | null,
-  currentBookId: Ref<number> 
+  // 🔄 修改点 1：把 currentBookId: Ref<number> 改成传入整个对象
+  currentBook: Ref<CurrentBookContext | null>
 ) {
   const annotations = ref<Annotation[]>([])
   const userStore = useUserStore() // 获取当前用户状态
@@ -30,45 +32,46 @@ export function useReaderAnnotations(
   // ---------------------------------------------------------
   // 1. 加载逻辑：本地 + 云端合并
   // ---------------------------------------------------------
+  // 1. 加载逻辑：本地 + 云端合并
+  // ---------------------------------------------------------
   const loadAnnotations = async () => {
     const rendition = getRendition()
-    if (!currentBookId.value || !rendition) return 
-    // 【调试日志 1】打印当前书籍 ID
-    console.log('📚 [调试] 当前书籍 ID:', currentBookId.value)
+    
+    // 🔄 修改点 2：使用 currentBook.value 判断
+    if (!currentBook.value || !rendition) return 
+
+    // ✅ 获取两个关键 ID
+    const localId = currentBook.value.id      
+    const cloudId = currentBook.value.cloudId 
+
+    console.log(`📚 [调试] 准备加载标注. LocalID: ${localId}, CloudID: ${cloudId}`)
 
     try {
-      // A. 先加载本地 (保证速度)
-      let list = await db.annotations.where('bookId').equals(currentBookId.value).toArray()
-      console.log('🏠 [调试] 本地缓存标注数量:', list.length)
-      // B. 如果登录了，去云端拉取最新数据
-      if (userStore.token) {
+      // A. 加载本地 (使用 localId)
+      let list = await db.annotations.where('bookId').equals(localId).toArray()
+      
+      // B. 加载云端 (使用 cloudId)
+      if (userStore.token && cloudId) { 
         try {
-          console.log('☁️ [调试] 正在向云端请求标注, bookId=', currentBookId.value)
-          const res: any = await getAnnotationsFromCloud(currentBookId.value)
-          // 【调试日志 2】打印云端返回的数据
-          console.log('☁️ [调试] 云端返回结果:', res)
+          const res: any = await getAnnotationsFromCloud(cloudId) // 传 cloudId
           const cloudList = res.data || []
-          console.log('☁️ [调试] 云端标注数量:', cloudList.length)
           
           if (cloudList.length > 0) {
-            // 简单策略：以云端为准，覆盖本地 (或者你可以写更复杂的合并逻辑)
-            // 1. 清空本地该书的旧标注
-            await db.annotations.where('bookId').equals(currentBookId.value).delete()
-            
-            // 2. 将云端数据写入本地
-            // 注意：后端字段如果和前端完全一致直接 bulkAdd，如果不一致需要 map 一下
-            // 假设你后端的 UserBookAnnotation 字段和前端 Annotation 接口一致
-            await db.annotations.bulkAdd(cloudList)
-            
-            // 3. 更新内存列表
-            list = cloudList
+            const mappedList = cloudList.map((item: any) => ({
+                ...item,
+                bookId: localId, // 🔄 存入本地前，强制把身份证改成 LocalID
+                uuid: item.uuid || generateUUID() 
+            }))
+
+            await db.annotations.where('bookId').equals(localId).delete()
+            await db.annotations.bulkAdd(mappedList)
+            list = mappedList
           }
         } catch (e) {
-          console.warn('云端标注同步失败，使用本地缓存', e)
+          console.warn('云端标注同步失败', e)
         }
       }
       
-      // C. 渲染
       annotations.value = list.map(item => ({
         ...item,
         color: item.color || '#ffeb3b' 
@@ -106,36 +109,42 @@ export function useReaderAnnotations(
   // 2. 新增逻辑：本地 + 云端
   // ---------------------------------------------------------
   const addAnnotation = async (note: Annotation) => {
+    // 🛑 安全检查
+    if (!currentBook.value) return;
+
+    const localId = currentBook.value.id;
+    const cloudId = currentBook.value.cloudId;
+
     // A. 内存更新
     annotations.value.push(note)
     
     // B. 渲染更新
     const rendition = getRendition()
     rendition?.annotations.add('highlight', note.cfi, {}, () => {}, 'hl-class', {
-        fill: note.color,
-        'fill-opacity': '0.3',
-        'mix-blend-mode': 'multiply'
+        fill: note.color, 'fill-opacity': '0.3', 'mix-blend-mode': 'multiply'
     })
 
-    // C. 数据库更新
-    if (currentBookId.value) {
-      const noteDB = {
+    // C. 数据库更新 (存入 IndexedDB 用 LocalID)
+    const noteLocalDB = {
         id: note.id,
-        bookId: currentBookId.value,
+        bookId: localId, // ✅ 用本地 ID
         cfi: note.cfi,
         text: note.text,
         color: note.color,
         comment: note.comment,
         chapterTitle: note.chapterTitle,
         createdAt: note.createdAt
-      }
+    }
+    await db.annotations.add(noteLocalDB)
 
-      await db.annotations.add(noteDB)
-
-      // D. 云端同步
-      if (userStore.token) {
-        saveAnnotationToCloud(noteDB).catch(e => console.error('云端保存失败', e))
-      }
+    // D. 云端同步 (发送给后端用 CloudID)
+    if (userStore.token && cloudId) {
+        // 🔄 构造发给云端的对象，把 bookId 替换成 cloudId
+        const noteCloudDB = {
+            ...noteLocalDB,
+            bookId: cloudId // ✅ 用云端 ID
+        }
+        saveAnnotationToCloud(noteCloudDB).catch(e => console.error('云端保存失败', e))
     }
   }
 
@@ -163,17 +172,16 @@ export function useReaderAnnotations(
   // 4. 更新逻辑 (修改笔记/颜色)：本地 + 云端
   // ---------------------------------------------------------
   const updateAnnotation = async (id: string, payload: Partial<Annotation>) => {
+    if (!currentBook.value) return; // 安全检查
+
     const idx = annotations.value.findIndex(a => a.id === id)
     if (idx === -1) return
     
-    // 合并新数据
     const updatedNote = { ...annotations.value[idx], ...payload }
     annotations.value[idx] = updatedNote
 
-    // 更新 DB
     await db.annotations.update(id, payload)
 
-    // 重新渲染高亮颜色 (如果是改颜色)
     if (payload.color) {
         const rendition = getRendition()
         rendition?.annotations.remove(updatedNote.cfi, 'highlight')
@@ -182,13 +190,11 @@ export function useReaderAnnotations(
         })
     }
 
-    // 云端同步 (复用 save 接口，后端 JPA 的 save 既是新增也是更新)
-    if (userStore.token) {
-        // 需要构造完整的对象发给后端，因为只发 partial 可能导致后端其他字段置空
-        // 所以我们用 updatedNote 构造
-        const noteDB = {
+    // 云端同步
+    if (userStore.token && currentBook.value.cloudId) {
+        const noteCloudDB = {
             id: updatedNote.id,
-            bookId: currentBookId.value,
+            bookId: currentBook.value.cloudId, // ✅ 传云端 ID
             cfi: updatedNote.cfi,
             text: updatedNote.text,
             color: updatedNote.color,
@@ -196,7 +202,7 @@ export function useReaderAnnotations(
             chapterTitle: updatedNote.chapterTitle,
             createdAt: updatedNote.createdAt
         }
-        saveAnnotationToCloud(noteDB).catch(e => console.error('云端更新失败', e))
+        saveAnnotationToCloud(noteCloudDB).catch(e => console.error('云端更新失败', e))
     }
   }
 
@@ -280,11 +286,25 @@ export function useReaderAnnotations(
       iframe?.contentWindow?.getSelection()?.removeAllRanges()
     })
   }
+
+  // 放在文件顶部或工具类里
+  function generateUUID() {
+    // 1. 如果是安全环境 (HTTPS/localhost)，直接用浏览器的原生方法
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      return crypto.randomUUID();
+    }
+    
+    // 2. 如果是 HTTP 环境，使用手动算法生成 (Polyfill)
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+      var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  }
   
   const confirmSelection = (color: string) => {
     if (!menuState.value.visible) return
     const newNote: Annotation = {
-      id: crypto.randomUUID(),
+      id: generateUUID(),
       cfi: menuState.value.cfi,
       text: menuState.value.text,
       color: color,
@@ -299,11 +319,15 @@ export function useReaderAnnotations(
   }
 
   // 监听初始化
-  watch([currentBookId, getRendition], ([newId, newRendition]) => {
-    if (newId && newRendition) {
-      loadAnnotations()
+  watch([currentBook, getRendition], ([newBook, newRendition]) => {
+    // 只要有书对象(含ID) 和 rendition，就开始加载
+    if (newBook && newBook.id && newRendition) {
+      requestAnimationFrame(() => {
+            loadAnnotations()
+        })
     } else {
-      if (!newId) annotations.value = []
+      // 换书或清空时，清空标注列表
+      if (!newBook) annotations.value = []
     }
   }, { immediate: true })
 

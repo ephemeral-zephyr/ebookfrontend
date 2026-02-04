@@ -47,3 +47,9 @@ export interface SidebarBook {
   author?: string
   cover?: string
 }
+
+// ✅ 1. 定义一个接口，确保 currentBook 里有我们需要这两个 ID
+export interface CurrentBookContext {
+  id: number       // 本地 IndexedDB ID
+  cloudId?: number // 云端 MySQL ID
+}

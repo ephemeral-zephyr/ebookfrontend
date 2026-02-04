@@ -50,6 +50,7 @@ const loadBooksList = async () => {
 }
 
 // --- 核心逻辑：根据 ID 加载书籍 ---
+// --- 核心逻辑：根据 ID 加载书籍 ---
 const loadBookFromRoute = async () => {
   const bookId = Number(route.params.id)
   
@@ -61,7 +62,7 @@ const loadBookFromRoute = async () => {
   }
 
   // B. 如果有 ID，进入阅读模式
-  viewMode.value = 'reader' // 这里会自动覆盖掉 'profile' 状态
+  viewMode.value = 'reader' 
   
   if (booksList.value.length === 0) {
     await loadBooksList()
@@ -73,11 +74,16 @@ const loadBookFromRoute = async () => {
     const book = await db.books.get(bookId)
     if (book && book.data) {
       const arrayBuffer = await book.data.arrayBuffer()
-      await reader.init('viewer', bookId, arrayBuffer)
+      
+      // ✅✅✅【核心修改点】：传入 book.cloudId 作为第 3 个参数
+      // 现在的顺序是：元素ID, 本地ID, 云端ID, 文件数据
+      await reader.init('viewer', bookId, book.cloudId, arrayBuffer)
+      
     } else {
       router.replace('/') 
     }
   } catch (e) {
+    console.error('加载书籍失败', e)
     router.replace('/')
   }
 }
@@ -157,6 +163,7 @@ const stopResize = () => {
 }
 
 const activeTab = ref('toc')
+
 
 onMounted(() => {
   window.addEventListener('resize', reader.resize)

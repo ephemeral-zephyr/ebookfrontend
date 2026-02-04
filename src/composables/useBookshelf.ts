@@ -60,12 +60,22 @@ export function useBookshelf() {
           const res: any = await getBooksFromCloud()
           const cloudBooks = res.data || []
           // ⚠️ 注意：这里最好写在配置文件里，或者根据环境动态获取
-          const baseURL = 'http://localhost:8080' 
+          // ✅【核心修改】：删掉 localhost，改用相对路径处理工具
+          // 定义一个简单的路径处理函数
+          const resolveUrl = (path: string) => {
+             if (!path) return ''
+             if (path.startsWith('http') || path.startsWith('blob:')) return path
+             // 如果后端返回 /uploads/...，直接用，浏览器会自动拼上当前域名
+             return path 
+          }
+          //const baseURL = 'http://localhost:8080' 
 
           for (const cb of cloudBooks) {
             const key = `${cb.title}-${cb.author}`
             const existing = bookMap.get(key)
-            const fullCoverUrl = cb.coverPath.startsWith('http') ? cb.coverPath : baseURL + cb.coverPath
+            //const fullCoverUrl = cb.coverPath.startsWith('http') ? cb.coverPath : baseURL + cb.coverPath
+            // 使用新函数处理图片路径
+            const fullCoverUrl = resolveUrl(cb.coverPath)
 
             if (existing) {
               // ✅【核心修复 1】：如果匹配到了，更新内存状态
@@ -79,6 +89,10 @@ export function useBookshelf() {
                     console.log(`[自动修复] 关联云端书籍: ${existing.title}, CloudID: ${cb.id}`)
                     await db.books.update(existing.localId, { cloudId: cb.id })
                  }
+                 // ✨【建议新增】：如果本地封面是根据颜色生成的（比如导入失败时），优先显示云端的真实封面
+                if (isColorString(existing.coverSrc) && !isColorString(fullCoverUrl)) {
+                  existing.coverSrc = fullCoverUrl
+                }
               }
 
             } else {
@@ -87,7 +101,8 @@ export function useBookshelf() {
                 title: cb.title,
                 author: cb.author,
                 coverSrc: fullCoverUrl,
-                filePath: cb.filePath.startsWith('http') ? cb.filePath : baseURL + cb.filePath,
+                //filePath: cb.filePath.startsWith('http') ? cb.filePath : baseURL + cb.filePath,
+                filePath: resolveUrl(cb.filePath),
                 isDownloaded: false,
                 progress: 0
               })
