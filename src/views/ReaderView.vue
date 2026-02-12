@@ -12,6 +12,7 @@ import Bookshelf from '@/components/Bookshelf/Bookshelf.vue'
 import EpubViewer from '@/components/Reader/EpubViewer.vue'
 import UserProfile from '@/components/User/UserProfile.vue'
 import type { SidebarBook } from '@/composables/types'
+import { useBookshelf } from '@/composables/useBookshelf'
 
 // --- 路由与状态 ---
 const route = useRoute()
@@ -26,6 +27,7 @@ const viewMode = ref<'shelf' | 'reader' | 'profile' | 'stats'>('shelf')
 
 // 书架列表数据
 const booksList = ref<SidebarBook[]>([])
+
 
 // 加载书架列表逻辑 (保持不变)
 const loadBooksList = async () => {

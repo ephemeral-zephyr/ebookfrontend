@@ -104,7 +104,8 @@ export function useBookshelf() {
            coverUrl = lb.cover
         }
 
-        const key = `${lb.title}-${lb.author}` // 或者直接用 ID 做 Key 也可以
+        // ✅ 优先使用 cloudId 作为 Key，如果没有（本地纯手动上传）则用 localId
+        const key = lb.cloudId ? `cloud-${lb.cloudId}` : `local-${lb.id}`
         
         bookMap.set(key, {
           localId: lb.id,      // ✅ 此时一定有 localId
@@ -236,7 +237,8 @@ export function useBookshelf() {
 
   // --- 交互逻辑：下载 ---
   const handleDownload = async (book: DisplayBook) => {
-    if (!book.filePath || !book.cloudId) return
+    // 必须有 localId 才能更新本地的那条“空壳”记录
+    if (!book.filePath || !book.cloudId || !book.localId) return
     downloadingId.value = book.cloudId
     try {
       const fileRes = await fetch(book.filePath)
@@ -245,7 +247,7 @@ export function useBookshelf() {
       const coverBlob = await coverRes.blob()
 
       // ✅【修改点 2】：下载时也记得存 cloudId
-      await db.books.add({
+      await db.books.update(book.localId,{
         userId: userStore.userInfo?.id || 0,
         title: book.title,
         author: book.author,
