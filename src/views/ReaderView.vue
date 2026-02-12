@@ -19,7 +19,7 @@ const route = useRoute()
 const router = useRouter()
 const reader = useReader()
 const userStore = useUserStore()
-
+const bookId = Number(route.params.id)
 const currentUserId = computed(() => userStore.userInfo?.id || 0)
 
 // 1. 【修改】viewMode 增加 'profile' 状态，并删除 isProfileOpen
@@ -281,6 +281,7 @@ onBeforeUnmount(() => {
       <EpubViewer 
         v-else-if="viewMode === 'reader'"
         :title="reader.metadata.value?.title || '加载中...'"
+        :book-id="bookId"
         :activeHref="reader.activeHref.value"
         :progress="reader.progress.value"
         :locationsReady="reader.locationsReady.value"

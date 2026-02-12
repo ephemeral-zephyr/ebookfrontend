@@ -8,7 +8,7 @@ export function getWeeklyStatistics() {
   return request.get('/api/statistics/weekly')
 }
 
-/**
+/** 
  * 上报阅读时长 (打点)
  * @param bookId 书籍ID
  * @param durationMinutes 时长(分钟)

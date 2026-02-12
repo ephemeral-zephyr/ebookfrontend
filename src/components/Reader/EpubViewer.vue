@@ -4,9 +4,10 @@ import { debounce } from 'lodash-es'
 import SelectionMenu from '@/components/Reader/SelectionMenu.vue'
 import { useRoute } from 'vue-router'; // 假设你可能有用到
 import request from '../../utils/http'; // 你的axios封装
-
+import { recordReadingTick } from '@/api/statistics'
 // 1. 定义 Props 接口，增加 locationReady
 const props = defineProps<{
+  bookId: number
   title: string
   activeHref: string
   progress: number
@@ -65,7 +66,7 @@ let timer: any = null;
 // 发送心跳的函数
 const sendHeartbeat = async () => {
     try {
-        await request.post('/statistics/tick');
+        await recordReadingTick(props.bookId,1)
         console.log('阅读时长已记录 +1分钟');
     } catch (e) {
         console.error('记录时长失败', e);

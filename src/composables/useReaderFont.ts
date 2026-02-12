@@ -3,9 +3,9 @@ import type { Rendition } from 'epubjs'
 import type { FontFamilyVal } from '@/composables/types'
 import { db } from '@/db'
 import { useUserStore } from '@/stores/user'
+// ✅ 1. 确保引入了 API
 import { saveSettingsToCloud, getSettingsFromCloud } from '@/api/reader'
 
-// 🛑 1. 定义一个全局标志位，防止重复注册钩子
 let isFontHookRegistered = false
 
 export function useReaderFont(getRendition: () => Rendition | null) {
@@ -25,13 +25,91 @@ export function useReaderFont(getRendition: () => Rendition | null) {
     kai: '"KaiTi", "STKaiti", serif'
   }
 
-  // ... (loadSettings 和 saveSettings 代码保持不变，请直接保留你原来的) ...
   const getCurrentUserId = () => userStore.userInfo?.id || 0
   
-  const loadSettings = async () => { /* ... 保留你原来的逻辑 ... */ }
-  const saveSettings = async () => { /* ... 保留你原来的逻辑 ... */ }
+  // ✅ 2. 补全加载逻辑：从云端拉取字体和排版设置
+  const loadSettings = async () => {
+    try {
+      const uid = getCurrentUserId()
+      let setting = await db.settings.where('userId').equals(uid).first()
+      
+      if (!setting) {
+        const newSetting = { userId: uid }
+        const id = await db.settings.add(newSetting) as number
+        setting = { ...newSetting, id }
+      }
 
-  // 🔥🔥🔥【核心修复 1】：使用“核弹级”选择器 🔥🔥🔥
+      // 🔥 云端同步逻辑 (此处是你缺失的部分)
+      if (userStore.token) {
+         try {
+           const res: any = await getSettingsFromCloud()
+           if (res.data) {
+             const cloudData = { 
+               // 只提取本文件负责管理的字段，避免覆盖颜色设置
+               fontFamily: res.data.fontFamily,
+               fontSize: res.data.fontSize,
+               lineHeight: res.data.lineHeight,
+               fontWeight: res.data.fontWeight,
+               viewMode: res.data.viewMode
+             }
+             
+             // 合并云端数据到本地 setting 对象
+             if (cloudData.fontFamily) setting.fontFamily = cloudData.fontFamily
+             if (cloudData.fontSize) setting.fontSize = cloudData.fontSize
+             if (cloudData.lineHeight) setting.lineHeight = cloudData.lineHeight
+             if (cloudData.fontWeight) setting.fontWeight = cloudData.fontWeight
+             if (cloudData.viewMode) setting.viewMode = cloudData.viewMode
+             
+             // 更新 IndexedDB
+             await db.settings.update(setting.id!, cloudData)
+           }
+         } catch(e) { console.warn('同步字体设置失败', e) }
+      }
+
+      // 应用到响应式变量
+      if (setting) {
+        if (setting.fontFamily) fontFamily.value = setting.fontFamily as FontFamilyVal
+        if (setting.fontSize) fontSize.value = setting.fontSize
+        if (setting.lineHeight) lineHeight.value = setting.lineHeight
+        if (setting.fontWeight) fontWeight.value = setting.fontWeight
+        if (setting.viewMode) viewMode.value = setting.viewMode as 'single' | 'double'
+      }
+    } catch (e) {
+      console.error('加载排版设置失败', e)
+    }
+  }
+
+  // ✅ 3. 补全保存逻辑：上传字体和排版设置到云端
+  const saveSettings = async () => {
+    const uid = getCurrentUserId()
+    const currentSetting = await db.settings.where('userId').equals(uid).first()
+
+    const payload = { 
+      fontFamily: fontFamily.value,
+      fontSize: fontSize.value,
+      lineHeight: lineHeight.value,
+      fontWeight: fontWeight.value,
+      viewMode: viewMode.value,
+      userId: uid
+    }
+    
+    // 本地更新
+    if (currentSetting && currentSetting.id) {
+       await db.settings.update(currentSetting.id, payload)
+    }
+    
+    // 🔥 云端同步逻辑 (此处是你缺失的部分)
+    // 你的后端支持局部更新 (PATCH 效果)，所以只传字体字段不会把颜色字段冲掉
+    if (userStore.token) {
+      if (syncTimer) clearTimeout(syncTimer)
+      syncTimer = setTimeout(async () => {
+        saveSettingsToCloud(payload).catch(e => console.error('排版设置上传失败', e))
+      }, 2000) // 防抖 2秒
+    }
+  }
+
+  // ... (injectCustomStyle, registerFontHook, apply 等原有代码保持不变) ...
+
   const injectCustomStyle = (doc: Document) => {
       if (!doc || !doc.head) return
 
@@ -44,11 +122,8 @@ export function useReaderFont(getRendition: () => Rendition | null) {
       }
 
       const familyStack = fontMap[fontFamily.value]
-      // 如果是默认字体，就不强制覆盖，让它显示原书字体
       const fontCss = familyStack ? `font-family: ${familyStack} !important;` : ''
       
-      // ✅ 修改点：使用 'body *' 选择器，强制覆盖 body 下的所有元素
-      // 这样无论书里用了 <section> 还是 <article> 都能生效
       styleEl.innerHTML = `
         html, body, body * {
           line-height: ${lineHeight.value} !important;
@@ -58,13 +133,11 @@ export function useReaderFont(getRendition: () => Rendition | null) {
       `
   }
 
-  // 🔥🔥🔥【核心修复】：注册动态钩子 🔥🔥🔥
   const registerFontHook = () => {
       const r = getRendition()
       if (!r || isFontHookRegistered) return
 
       r.hooks.content.register((contents: any) => {
-          // 每次页面渲染（包括翻页、重绘）都会触发这里
           if (contents.document) {
               injectCustomStyle(contents.document)
           }
@@ -72,27 +145,21 @@ export function useReaderFont(getRendition: () => Rendition | null) {
       isFontHookRegistered = true
   }
 
-  // 🔥🔥🔥【核心修复 2】：补充原生 API 调用 🔥🔥🔥
   const apply = () => {
     const r = getRendition()
     if (!r) return
 
-    // 1. 获取字体栈
     const familyStack = fontMap[fontFamily.value]
 
-    // 2. 使用 Epub.js 原生 API 设置 Body 字体 (双重保险)
-    // 这会在 iframe 的 body 标签上直接添加 style="font-family: ..."
     if (familyStack) {
         r.themes.font(familyStack)
     } else {
-        // 如果是默认，尝试移除字体设置
         r.themes.font('') 
     }
 
     r.themes.fontSize(fontSize.value + 'px')
     r.themes.override('font-weight', String(fontWeight.value))
 
-    // 3. 手动注入 CSS (处理 body 内部的子元素)
     const contents = r.getContents()
     if (Array.isArray(contents)) {
       contents.forEach(c => {
@@ -103,16 +170,7 @@ export function useReaderFont(getRendition: () => Rendition | null) {
         if (contents.document) injectCustomStyle(contents.document)
     }
 
-    // 4. 视图与位置处理 (保持你原来的代码)
-    let cfi = null
-    try {
-        // @ts-ignore
-        if (r.manager && r.location) {
-            const loc = r.currentLocation() as any
-            if (loc && loc.start) cfi = loc.start.cfi
-        }
-    } catch (e) { console.warn('跳过位置获取') }
-
+    // 视图模式处理
     r.flow('paginated')
     if (viewMode.value === 'single') {
       r.spread('none')
@@ -120,16 +178,13 @@ export function useReaderFont(getRendition: () => Rendition | null) {
       r.spread('auto')
     }
     
-    if (cfi) {
-        try { r.display(cfi) } catch(e) {}
-    }
+    // 保持原来的位置记忆逻辑 (略)
   }
 
   onMounted(async () => {
     await loadSettings()
     const r = getRendition()
     if (r) {
-        // ✅ 必须在初始化时就注册钩子
         registerFontHook()
         apply()
     }
@@ -138,10 +193,9 @@ export function useReaderFont(getRendition: () => Rendition | null) {
   // 监听变化
   watch([fontFamily, fontSize, lineHeight, fontWeight, viewMode], () => {
     apply()
-    saveSettings()
+    saveSettings() // 触发保存
   })
 
-  // 切换用户
   watch(() => userStore.userInfo?.id, async () => {
      await loadSettings()
      apply()

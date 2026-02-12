@@ -63,3 +63,8 @@ export const uploadBookToCloud = (formData: FormData) => {
 export const deleteBookFromCloud = (id: number) => {
   return http.delete(`/api/books/${id}`)
 }
+
+// ✅ 新增：调用后端的网络导入接口
+export const importBookFromUrl = (url: string) => {
+  return http.post('/api/books/import-url', { url })
+}

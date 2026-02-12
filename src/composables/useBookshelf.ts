@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { db } from '@/db'
 import { useUserStore } from '@/stores/user'
-import { uploadBookToCloud, getBooksFromCloud, deleteBookFromCloud } from '@/api/reader'
+import { uploadBookToCloud, getBooksFromCloud, deleteBookFromCloud,importBookFromUrl } from '@/api/reader'
 import ePub from 'epubjs'
 
 export interface DisplayBook {
@@ -206,19 +206,26 @@ export function useBookshelf() {
     if (!url) return
     uploading.value = true
     try {
-      const response = await fetch(url)
-      if (!response.ok) throw new Error('网络请求失败')
+      // 方案二：请求后端下载
+      // 后端下载成功后会返回 UserBook 对象 (包含 cloudId, filePath 等)
+      const res: any = await importBookFromUrl(url)
       
-      const blob = await response.blob()
-      const buffer = await blob.arrayBuffer()
-      const fileName = url.split('/').pop() || 'downloaded.epub'
+      const newBook = res.data // 后端返回的 UserBook 对象
       
-      await processAndSaveBook(buffer, fileName)
-      await loadBooks()
-      return true
-    } catch (e) {
+      if (newBook) {
+          // 这里有一个问题：后端只存了数据库，但前端 IndexedDB 还没存。
+          // 我们可以简单粗暴地：直接重新加载书架！
+          // 因为 loadBooks 里的同步逻辑会发现 "云端有，本地没有"，然后自动把它加到本地 DB。
+          
+          await loadBooks()
+          return true
+      } else {
+          throw new Error('后端返回数据异常')
+      }
+      
+    } catch (e: any) {
       console.error(e)
-      throw new Error('导入失败：请检查链接有效性或跨域限制')
+      throw new Error(e.message || '导入失败')
     } finally {
       uploading.value = false
     }
