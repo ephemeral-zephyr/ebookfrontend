@@ -5,6 +5,7 @@ import { db } from '@/db'
 import { useReader } from '@/composables/useReader'
 import { useUserStore } from '@/stores/user'
 // 组件引入
+import ReadingStats from '@/components/Reader/ReadingStats.vue' // ✅ 引入新组件
 import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
 import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' 
@@ -21,7 +22,7 @@ const userStore = useUserStore()
 const currentUserId = computed(() => userStore.userInfo?.id || 0)
 
 // 1. 【修改】viewMode 增加 'profile' 状态，并删除 isProfileOpen
-const viewMode = ref<'shelf' | 'reader' | 'profile'>('shelf')
+const viewMode = ref<'shelf' | 'reader' | 'profile' | 'stats'>('shelf')
 
 // 书架列表数据
 const booksList = ref<SidebarBook[]>([])
@@ -47,6 +48,11 @@ const loadBooksList = async () => {
   } catch (e) {
     console.error('加载侧边栏书架失败', e)
   }
+}
+
+// 2. 【新增】切换到统计模式
+const handleOpenStats = () => {
+  viewMode.value = 'stats'
 }
 
 // --- 核心逻辑：根据 ID 加载书籍 ---
@@ -124,6 +130,17 @@ const handleCloseBook = () => {
   router.push('/')
 }
 
+// 5. 【新增】关闭统计页 (回到之前的状态)
+const closeStats = () => {
+  // 如果 URL 里有书籍 ID，说明之前可能在阅读，切换回阅读模式
+  if (route.params.id) {
+    viewMode.value = 'reader'
+  } else {
+    // 否则回到书架
+    viewMode.value = 'shelf'
+  }
+}
+
 // --- 监听路由变化 ---
 watch(
   () => route.params.id,
@@ -188,9 +205,11 @@ onBeforeUnmount(() => {
       <SidebarIcons 
         :activeTab="activeTab" 
         :is-reading="viewMode === 'reader'"
-        :show-profile="viewMode === 'profile'" 
+        :show-profile="viewMode === 'profile'"
+        :show-stats="viewMode === 'stats'" 
         @go-home="backToShelf"
         @open-profile="handleOpenProfile"
+        @open-stats="handleOpenStats"
         @update:activeTab="val => activeTab = val" 
       />
     </div>
@@ -267,6 +286,10 @@ onBeforeUnmount(() => {
         @edit-note="reader.editNote"
       />
 
+      <ReadingStats 
+        v-else-if="viewMode === 'stats'"
+        @close="closeStats"
+      />
     </div>
   </div>
 </template>

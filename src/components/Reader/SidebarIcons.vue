@@ -12,12 +12,14 @@ defineProps<{
   activeTab: string
   isReading: boolean // 接收这个新属性，判断是否高亮主页图标
   showProfile: boolean
+  showStats: boolean // 新增：是否处于统计视图
 }>()
 
 const emit = defineEmits<{
   (e: 'update:activeTab', val: string): void
   (e: 'go-home'): void // 定义回主页事件
   (e: 'open-profile'): void // 新增事件
+  (e: 'open-stats'): void // ✅ 新增事件
 }>()
 
 // 2. 计算当前是否为深色模式 (dark 或 blue 都算深色)
@@ -99,6 +101,18 @@ const handleLogout = () => {
         <polyline points="4 7 4 4 20 4 20 7"></polyline>
         <line x1="9" y1="20" x2="15" y2="20"></line>
         <line x1="12" y1="4" x2="12" y2="20"></line>
+      </svg>
+    </div>
+
+    <div 
+      class="icon-item" 
+      :class="{ active: showStats }"
+      @click="emit('open-stats')"
+      title="阅读统计"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
       </svg>
     </div>
 
@@ -187,6 +201,11 @@ const handleLogout = () => {
   background: var(--border-color); /* ✅ */
   margin: 4px 0;
   flex-shrink: 0;
+}
+
+.icon-emoji {
+  font-size: 24px;
+  cursor: pointer;
 }
 
 /* 日夜切换按钮 */

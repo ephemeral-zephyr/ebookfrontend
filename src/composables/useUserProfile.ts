@@ -1,8 +1,9 @@
 import { ref, reactive, computed } from 'vue'
 import { useUserStore } from '@/stores/user'
+import request from '@/utils/http' 
 
-export function useUserProfile() {
-  const userStore = useUserStore()
+export function useUserProfile(userStore: any, emit: any) {
+  //const userStore = useUserStore()
   const isEditing = ref(false)
   const isSaving = ref(false) // 新增：保存加载状态
 
@@ -106,6 +107,35 @@ export function useUserProfile() {
     }
   }
 
+  // ✅ 修改后的注销账号逻辑 (使用原生 confirm)
+  const handleDeleteAccount = async () => {
+    // 1. 弹出原生确认框
+    // window.confirm 会阻塞代码执行，用户点击"确定"返回 true，"取消"返回 false
+    const isConfirmed = window.confirm(
+      '⚠️ 高危操作警告！\n\n确定要注销当前账号吗？\n此操作不可恢复，您的所有书籍、笔记和阅读进度将被永久删除！'
+    )
+
+    // 如果用户点了取消，直接结束函数
+    if (!isConfirmed) return
+
+    try {
+      // 2. 发送请求
+      await request.delete('/user/delete')
+
+      // 3. 成功后的处理
+      alert('账号已注销') // 或者用 console.log
+      
+      // 4. 清除本地状态并强制登出
+      userStore.logout() 
+      // 如果 userStore.logout() 里没有跳转逻辑，记得加上：
+      // window.location.href = '/login' 或 router.push('/login')
+
+    } catch (e) {
+      console.error(e)
+      alert('注销失败，请稍后重试')
+    }
+  }
+
   return {
     userInfo,
     form,
@@ -119,6 +149,7 @@ export function useUserProfile() {
     handleAvatarChange, // 导出给组件用
     openPwdModal,
     closePwdModal,
-    handleUpdatePwd
+    handleUpdatePwd,
+    handleDeleteAccount
   }
 }

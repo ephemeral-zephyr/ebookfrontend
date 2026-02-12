@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref,onUnmounted } from 'vue'
 import { debounce } from 'lodash-es'
 import SelectionMenu from '@/components/Reader/SelectionMenu.vue'
-
+import { useRoute } from 'vue-router'; // 假设你可能有用到
+import request from '../../utils/http'; // 你的axios封装
 
 // 1. 定义 Props 接口，增加 locationReady
 const props = defineProps<{
@@ -58,6 +59,19 @@ const onKeyDown = (e: KeyboardEvent) => {
   }
 }
 
+// 定义定时器变量
+let timer: any = null;
+
+// 发送心跳的函数
+const sendHeartbeat = async () => {
+    try {
+        await request.post('/statistics/tick');
+        console.log('阅读时长已记录 +1分钟');
+    } catch (e) {
+        console.error('记录时长失败', e);
+    }
+};
+
 onMounted(() => {
   if (viewerContainer.value) {
     // 初始化记录一次尺寸
@@ -89,6 +103,10 @@ onMounted(() => {
  // 3. 【新增】添加全局键盘监听
   // 因为 useEpubCore 已经把 iframe 里的事件转发到 window 了，所以这里监听 window 即可
   window.addEventListener('keydown', onKeyDown)
+
+  // 启动定时器，每 60秒 执行一次
+    // 只有在用户真正进入阅读页面时才开始计时
+  timer = setInterval(sendHeartbeat, 60 * 1000);
 })
 
 onBeforeUnmount(() => {
@@ -101,6 +119,11 @@ onBeforeUnmount(() => {
 onBeforeUnmount(() => {
   if (resizeObserver) resizeObserver.disconnect()
 })
+
+onUnmounted(() => {
+    // 页面销毁/退出阅读时，清除定时器，防止内存泄漏和错误记录
+    if (timer) clearInterval(timer);
+});
 </script>
 
 <template>
