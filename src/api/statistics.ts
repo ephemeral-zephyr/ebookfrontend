@@ -5,7 +5,7 @@ import request from '@/utils/http'
  * 获取周阅读统计数据
  */
 export function getWeeklyStatistics() {
-  return request.get('/statistics/weekly')
+  return request.get('/api/statistics/weekly')
 }
 
 /**
@@ -14,7 +14,7 @@ export function getWeeklyStatistics() {
  * @param durationMinutes 时长(分钟)
  */
 export function recordReadingTick(bookId: number, durationMinutes: number) {
-  return request.post('/statistics/tick', {
+  return request.post('/api/statistics/tick', {
     bookId,
     durationMinutes
   })

@@ -141,6 +141,15 @@ const closeStats = () => {
   }
 }
 
+// ✅✅✅ 新增：监听视图模式变化，一旦离开阅读器，立刻停止听书
+watch(viewMode, (newMode) => {
+  if (newMode !== 'reader') {
+    // 如果当前正在听书，这行代码会强制停止
+    // 如果没在听，调用它也没副作用（因为 stopSpeaking 内部有判断）
+    reader.stopSpeaking()
+  }
+})
+
 // --- 监听路由变化 ---
 watch(
   () => route.params.id,
@@ -247,6 +256,10 @@ onBeforeUnmount(() => {
       @removeAnnotation="reader.removeAnnotation"
       @updateAnnotation="reader.updateAnnotation"
       @search="reader.doSearch"
+
+      :tts="reader.tts"                         
+      @start-speaking="reader.startSpeaking"    
+      @stop-speaking="reader.stopSpeaking"
     />
 
     <div  class="resize-handle" @mousedown="startResize"></div>

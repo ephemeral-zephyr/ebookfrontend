@@ -164,6 +164,55 @@ export function useEpubCore() {
     }
   }
   
+  // ... 前面的代码 ...
+
+  // ✅✅✅ 【修复版】获取当前页面的纯文本
+  const getCurrentPageText = async (): Promise<string> => {
+    // 1. 安全检查
+    if (!rendition.value || !book.value) return ''
+
+    try {
+      // 2. 获取当前可见范围
+      const loc = rendition.value.currentLocation()
+      
+      // 如果没有位置信息（比如书还没加载完），直接返回空
+      if (!loc || !loc.start || !loc.end) {
+        return ''
+      }
+
+      // 3. 【核心修复】分别获取“起点”和“终点”的 Range 对象
+      // book.getRange(cfi) 会返回一个标准的 DOM Range 对象
+      const startRange = await book.value.getRange(loc.start.cfi)
+      const endRange = await book.value.getRange(loc.end.cfi)
+
+      // 4. 手动创建一个包含“起点”到“终点”的大 Range
+      // 注意：必须使用 startRange 所在的 document 来创建 range，否则跨 frame 会报错
+      if (startRange && endRange) {
+        const doc = startRange.startContainer.ownerDocument
+        if (!doc) return ''
+        
+        const fullRange = doc.createRange()
+        
+        // 设置起点：使用 startRange 的起点
+        fullRange.setStart(startRange.startContainer, startRange.startOffset)
+        
+        // 设置终点：使用 endRange 的终点
+        fullRange.setEnd(endRange.endContainer, endRange.endOffset)
+        
+        // 5. 提取文本并清洗
+        return fullRange.toString().replace(/\s+/g, ' ').trim()
+      }
+
+    } catch (e) {
+      // 如果还报错，说明 CFI 可能暂时无效，或者跨章节了，不用 panic，返回空字符串即可
+      // 可以在开发环境打印一下，方便调试，但不要阻断用户体验
+      console.warn('[TTS] 提取文本遇到小问题 (通常可忽略):', e)
+    }
+    return ''
+  }
+
+  // ... 后面的代码 ...
+
   return {
     book,
     rendition,
@@ -175,6 +224,7 @@ export function useEpubCore() {
     bindRelocated,
     syncCurrentHref,
     resize,
-    resetState
+    resetState,
+    getCurrentPageText
   }
 }

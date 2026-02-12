@@ -5,6 +5,7 @@ import { useReaderColor } from './useReaderColor'
 import { useReaderFont } from './useReaderFont'
 import { useReaderSearch } from './useReaderSearch'
 import { useReaderAnnotations } from './useReaderAnnotations'
+import { useTTS } from './useTTS'
 import type { CurrentBookContext } from './types'
 export function useReader() {
   const core = useEpubCore()
@@ -33,6 +34,39 @@ export function useReader() {
     () => core.rendition.value,
     currentBook
   )
+
+  // ✅ 2. 初始化 TTS
+  const tts = useTTS()
+  
+  // 定义一个变量，标记是否处于“自动朗读模式”
+  // 为什么要这个？因为有时用户手动翻页，如果没在听书，不需要自动读。
+  const isTTSActive = ref(false)
+
+  // ✅ 3. 核心：开启听书逻辑
+  const startSpeaking = async () => {
+
+      // 🛡️✅ 新增：安全检查
+    // 如果没有 rendition (说明 EpubViewer 没加载)，或者书还没准备好
+    if (!core.rendition.value) {
+      console.warn('当前没有打开书籍，无法启动听书')
+      alert('请先在书架中打开一本书，才能开始听书。')
+    }
+
+    isTTSActive.value = true
+    const text = await core.getCurrentPageText()
+      // 传入 onEnd 回调：读完这一页，自动翻到下一页
+      tts.speak(text, () => {
+            if (isTTSActive.value) {
+                core.rendition.value?.next() // 读完自动翻页
+            }
+      })
+  }
+
+  // 停止听书
+  const stopSpeaking = () => {
+      isTTSActive.value = false
+      tts.stop()
+  }
 
   const init = async (el: string, id: number, cloudId: number | undefined, urlOrData: string | ArrayBuffer) => {
     // 1. 先更新 ID，这样 progressHelper 知道该去拉哪本书的数据
@@ -65,18 +99,36 @@ export function useReader() {
        }, 50) 
     }
 
-    core.bindRelocated((loc) => {
-      if (!core.book.value) return
-      progressHelper.handleRelocated(core.book.value as any, loc)
-      if (loc.start.href) {
-        core.activeHref.value = loc.start.href.split('#')[0]
-      }
-    })
+    // ✅ 4. 修改 relocated 回调
+        core.bindRelocated(async (loc) => {
+             if (!core.book.value) return
+             progressHelper.handleRelocated(core.book.value as any, loc)
+             if (loc.start.href) {
+                core.activeHref.value = loc.start.href.split('#')[0]
+             }
+
+             // 🔥🔥🔥【新增听书联动】🔥🔥🔥
+             // 如果当前处于听书模式（无论是刚读完翻页，还是用户手滑翻页）
+             // 只要翻页了，就提取新内容并朗读
+             if (isTTSActive.value) {
+                 // 稍微延迟一下，确保渲染完成文本可获取
+                 setTimeout(async () => {
+                     const text = await core.getCurrentPageText()
+                     // 继续朗读，读完再次触发 next
+                     tts.speak(text, () => {
+                         if (isTTSActive.value) {
+                             core.rendition.value?.next()
+                         }
+                     })
+                 }, 200)
+             }
+        })
 
   }
 
   return {
     init,
+    tts,
     next: () => core.rendition.value?.next(),
     prev: () => core.rendition.value?.prev(),
     resize: core.resize,
@@ -124,5 +176,7 @@ export function useReader() {
     editNote: notes.editCurrentNote,
 
     reset: core.resetState,
+    startSpeaking, 
+    stopSpeaking
   }
 }

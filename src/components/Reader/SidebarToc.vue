@@ -6,6 +6,7 @@ import BookItem from '@/components/Reader/BookItem.vue'
 import SidebarFont from '@/components/Reader/SidebarFont.vue'
 import SidebarNotes from '@/components/Reader/SidebarNotes.vue'
 import SidebarSearch from '@/components/Reader/SidebarSearch.vue'
+import SidebarTTS from './SidebarTTS.vue'
 import type { TocItem as TocItemType, Annotation, FontFamilyVal,SidebarBook,Theme } from '@/composables/types'
 import type { SearchResult } from '@/composables/useReaderSearch'
 
@@ -27,6 +28,8 @@ const props = defineProps<{
   // 3. 这里直接使用引入的类型
   books: SidebarBook[] 
   currentBookId: number
+
+  tts: any
 }>()
 
 const emit = defineEmits<{
@@ -41,7 +44,10 @@ const emit = defineEmits<{
   (e: 'search', q: string): void
   (e: 'update:fontFamily', val: FontFamilyVal): void
   // 2. 【新增】切换书籍事件
-  
+
+  // ✅ 1. 新增听书相关事件
+  (e: 'start-speaking'): void
+  (e: 'stop-speaking'): void
 }>()
 
 const panelTitle = computed(() => {
@@ -49,6 +55,8 @@ const panelTitle = computed(() => {
   if (props.currentTab === 'font') return '字体排版'
   if (props.currentTab === 'notes') return '我的标注'
   if (props.currentTab === 'search') return '全文搜索'
+  // ✅ 2. 新增标题
+  if (props.currentTab === 'tts') return '听书模式'
   return '书架与目录' 
 })
 
@@ -143,6 +151,13 @@ const onUpdateFontFamily = (val: string) => {
       :isSearching="isSearching"
       @search="emit('search', $event)"
       @select="emit('select', $event)"
+    />
+
+    <SidebarTTS
+      v-else-if="currentTab === 'tts'"
+      :tts="tts"
+      @start-speaking="emit('start-speaking')"
+      @stop-speaking="emit('stop-speaking')"
     />
     
   </div>

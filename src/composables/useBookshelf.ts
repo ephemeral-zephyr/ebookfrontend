@@ -26,95 +26,105 @@ export function useBookshelf() {
   const currentUserId = computed(() => userStore.userInfo?.id || 0)
 
   // --- 核心逻辑：加载书籍 ---
+  // src/composables/useBookshelf.ts 中的 loadBooks 方法
+
   const loadBooks = async () => {
     try {
-      // 1. 获取本地书籍
-      const localBooks = await db.books.where('userId').equals(currentUserId.value).toArray()
-      
-      // 🕵️‍♂️【侦探日志】看看 db.books 里到底有多少进度
-      console.group('📚 书架数据检查')
-      localBooks.forEach(b => {
-         console.log(`书名: ${b.title}, ID: ${b.id}, Progress字段: ${b.progress}`)
-      })
-      console.groupEnd()
-
-      const bookMap = new Map<string, DisplayBook>()
-      
-      for (const lb of localBooks) {
-        const coverUrl = lb.cover instanceof Blob ? URL.createObjectURL(lb.cover) : (lb.cover as string)
-        const key = `${lb.title}-${lb.author}`
-        bookMap.set(key, {
-          localId: lb.id,
-          cloudId: lb.cloudId, // 这里可能还是 undefined
-          title: lb.title,
-          author: lb.author,
-          coverSrc: coverUrl,
-          isDownloaded: true,
-          progress: lb.progress || 0 
-        })
-      }
-
-      // 2. 同步云端书籍
+      // =================================================
+      // 第一步：【同步阶段】把云端的书搬运到本地数据库
+      // =================================================
       if (userStore.token) {
         try {
+          // 1. 获取云端列表
           const res: any = await getBooksFromCloud()
           const cloudBooks = res.data || []
-          // ⚠️ 注意：这里最好写在配置文件里，或者根据环境动态获取
-          // ✅【核心修改】：删掉 localhost，改用相对路径处理工具
-          // 定义一个简单的路径处理函数
-          const resolveUrl = (path: string) => {
-             if (!path) return ''
-             if (path.startsWith('http') || path.startsWith('blob:')) return path
-             // 如果后端返回 /uploads/...，直接用，浏览器会自动拼上当前域名
-             return path 
-          }
-          //const baseURL = 'http://localhost:8080' 
 
-          for (const cb of cloudBooks) {
-            const key = `${cb.title}-${cb.author}`
-            const existing = bookMap.get(key)
-            //const fullCoverUrl = cb.coverPath.startsWith('http') ? cb.coverPath : baseURL + cb.coverPath
-            // 使用新函数处理图片路径
-            const fullCoverUrl = resolveUrl(cb.coverPath)
+          if (cloudBooks.length > 0) {
+            // 2. 获取当前本地所有书籍的 CloudID 列表，用于比对
+            const localBooksSnapshot = await db.books.where('userId').equals(currentUserId.value).toArray()
+            const localCloudIds = new Set(localBooksSnapshot.map(b => b.cloudId).filter(Boolean))
 
-            if (existing) {
-              // ✅【核心修复 1】：如果匹配到了，更新内存状态
-              existing.cloudId = cb.id
-              
-              // ✅【核心修复 2】：自我修复机制！
-              // 如果本地数据库里缺 cloudId，趁机给它补上
-              if (existing.localId) {
-                 const dbBook = localBooks.find(b => b.id === existing.localId)
-                 if (dbBook && !dbBook.cloudId) {
-                    console.log(`[自动修复] 关联云端书籍: ${existing.title}, CloudID: ${cb.id}`)
-                    await db.books.update(existing.localId, { cloudId: cb.id })
-                 }
-                 // ✨【建议新增】：如果本地封面是根据颜色生成的（比如导入失败时），优先显示云端的真实封面
-                if (isColorString(existing.coverSrc) && !isColorString(fullCoverUrl)) {
-                  existing.coverSrc = fullCoverUrl
-                }
+            // 3. 找出“云端有，但本地没有”的书
+            const newBooksToSave = []
+            
+            // 简单的 URL 处理
+            const resolveUrl = (path: string) => {
+               if (!path) return ''
+               if (path.startsWith('http') || path.startsWith('blob:')) return path
+               return path 
+            }
+
+            for (const cb of cloudBooks) {
+              // 如果本地没有这个 cloudId，说明是新书（或者被清空了）
+              if (!localCloudIds.has(cb.id)) {
+                 console.log(`[同步] 发现新书，准备入库: ${cb.title}`)
+                 
+                 newBooksToSave.push({
+                   userId: currentUserId.value,
+                   title: cb.title,
+                   author: cb.author,
+                   cover: resolveUrl(cb.coverPath), // 存入封面 URL
+                   filePath: resolveUrl(cb.filePath), // ✅ 必须存入这个字段，handleDownload 才能拿到
+                   addTime: Date.now(),
+                   progress: 0,
+                   cloudId: cb.id, // ✅ 关键：存下 CloudID
+                   data: undefined // ✅ 关键：暂时不存文件内容，只存“空壳”
+                 })
               }
+            }
 
-            } else {
-              bookMap.set(key, {
-                cloudId: cb.id,
-                title: cb.title,
-                author: cb.author,
-                coverSrc: fullCoverUrl,
-                //filePath: cb.filePath.startsWith('http') ? cb.filePath : baseURL + cb.filePath,
-                filePath: resolveUrl(cb.filePath),
-                isDownloaded: false,
-                progress: 0
-              })
+            // 4. 批量写入本地数据库
+            if (newBooksToSave.length > 0) {
+              await db.books.bulkAdd(newBooksToSave)
+              console.log(`[同步] 成功写入 ${newBooksToSave.length} 本书到本地数据库`)
             }
           }
         } catch (e) {
-          console.warn('云端书架同步失败', e)
+          console.warn('云端同步失败，将只显示本地书籍', e)
         }
       }
+
+      // =================================================
+      // 第二步：【渲染阶段】统一从本地数据库读取
+      // (此时本地数据库里已经包含了刚刚同步下来的书)
+      // =================================================
+      
+      // 1. 重新查询本地数据库 (Source of Truth)
+      const finalLocalBooks = await db.books.where('userId').equals(currentUserId.value).toArray()
+      
+      const bookMap = new Map<string, DisplayBook>()
+
+      // 2. 转换数据格式
+      for (const lb of finalLocalBooks) {
+        // 处理封面：如果是 Blob (本地上传的) 转 URL，如果是 String (云端同步的) 直接用
+        let coverUrl = ''
+        if (lb.cover instanceof Blob) {
+           coverUrl = URL.createObjectURL(lb.cover)
+        } else if (typeof lb.cover === 'string') {
+           coverUrl = lb.cover
+        }
+
+        const key = `${lb.title}-${lb.author}` // 或者直接用 ID 做 Key 也可以
+        
+        bookMap.set(key, {
+          localId: lb.id,      // ✅ 此时一定有 localId
+          cloudId: lb.cloudId, // ✅ 此时一定有 cloudId (如果是同步下来的)
+          title: lb.title,
+          author: lb.author,
+          coverSrc: coverUrl || getRandomColor(),
+          filePath: lb.filePath, // ✅ 导出到 DisplayBook，供 UI 调用
+          isDownloaded: !!lb.data, // ✅ 有 data 才算已下载，否则是空壳
+          progress: lb.progress || 0
+        })
+      }
+
+      // 3. 赋值给响应式变量，触发界面更新
       books.value = Array.from(bookMap.values())
+      
+      console.log('书架加载完成，当前书籍数量:', books.value.length)
+
     } catch (e) {
-      console.error('加载书架失败', e)
+      console.error('加载书架致命错误', e)
     }
   }
 

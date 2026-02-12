@@ -10,8 +10,10 @@ export interface BookDB {
   title: string;
   author: string;
   cover: string | Blob;
-  data: Blob;
+  data?: Blob;
   addTime: number;
+  // ✅ 新增这一行
+  filePath?: string; // 用于存储云端文件的下载路径
   progress?: number; 
   cloudId?: number; // 【新增】必须加上这一行，告诉 TS 这个字段是可选的
   md5?: string;     // (可选) 如果你以后想做MD5匹配，也可以先加上
