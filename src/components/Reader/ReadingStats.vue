@@ -1,40 +1,69 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+// 注意：你需要按照前面的建议去修改 useReaderStats 支持两个图表
 import { useReaderStats } from '@/composables/useReaderStats'
-import { getWeeklyStatistics } from '@/api/statistics'
+import { getWeeklyStatistics, getOverviewStats, getBookDistribution } from '@/api/statistics'
+// 等后端写好后，取消下面这行的注释引入新接口
+// import { getOverviewStats, getBookDistribution } from '@/api/statistics'
 
 // 定义 emit 用于通知父组件关闭
 const emit = defineEmits(['close'])
 
-const chartRef = ref<HTMLElement | null>(null)
-// 解构出 loading 状态和 初始化图表方法
-const { loading, initChart } = useReaderStats(chartRef)
+// 为两个图表分别定义 ref
+const barChartRef = ref<HTMLElement | null>(null)
+const pieChartRef = ref<HTMLElement | null>(null)
 
-// 定义获取数据的方法（刷新按钮也用这个）
-const loadData = async () => {
+// 解构出 loading 状态和两个初始化图表的方法 (需先修改 useReaderStats.ts)
+const { loading, initBarChart, initPieChart } = useReaderStats(barChartRef, pieChartRef)
+
+// 定义概览数据
+const overviewData = ref({
+  totalHours: 0,
+  continuousDays: 0,
+  finishedBooks: 0
+})
+
+// 加载所有数据的方法
+const loadAllData = async () => {
   try {
     loading.value = true
-    // 1. 调用 API
-    const res = await getWeeklyStatistics()
-    console.log('📊 统计数据:', res)
+    
+    // 使用 Promise.all 同时请求三个接口，加快渲染速度
+    const [weeklyRes, overviewRes, distRes] = await Promise.all([
+      getWeeklyStatistics(),
+      getOverviewStats(),
+      getBookDistribution()
+    ])
 
-    // 2. 处理数据格式 (兼容 res.data 或者直接是 res 的情况)
-    // 假设后端返回 Result<List>，数据在 res.data 里；如果拦截器处理过，可能直接是 res
-    const data = (res as any).data ? (res as any).data : res
+    // 1. 渲染柱状图 (周统计)
+    const weeklyData = (weeklyRes as any).data ? (weeklyRes as any).data : weeklyRes
+    if (weeklyData) initBarChart(weeklyData)
 
-    // 3. 渲染图表
-    if (data) {
-      initChart(data)
+    // 2. 渲染顶部概览数据
+    const overview = (overviewRes as any).data ? (overviewRes as any).data : overviewRes
+    if (overview) {
+      overviewData.value = {
+        totalHours: overview.totalHours || 0,
+        continuousDays: overview.continuousDays || 0,
+        finishedBooks: overview.finishedBooks || 0
+      }
     }
+
+    // 3. 渲染环形图 (书籍分布)
+    const distData = (distRes as any).data ? (distRes as any).data : distRes
+    if (initPieChart) {
+      initPieChart(distData || [])
+    }
+
   } catch (error) {
-    console.error('加载统计失败:', error)
+    console.error('加载统计数据失败:', error)
   } finally {
     loading.value = false
   }
 }
 
 onMounted(() => {
-  loadData()
+  loadAllData()
 })
 </script>
 
@@ -43,12 +72,12 @@ onMounted(() => {
     <div class="stats-card">
       <div class="header">
         <div class="title-group">
-          <h2>📊 阅读数据分析</h2>
-          <span class="subtitle">近 7 天阅读时长统计</span>
+          <h2>阅读数据看板</h2>
+          <span class="subtitle">记录你的每一次阅读成长</span>
         </div>
         
         <div class="actions">
-          <button class="refresh-btn" @click="loadData" :disabled="loading">
+          <button class="refresh-btn" @click="loadAllData" :disabled="loading">
             {{ loading ? '加载中...' : '刷新数据' }}
           </button>
           
@@ -58,11 +87,32 @@ onMounted(() => {
         </div>
       </div>
       
-      <div class="chart-wrapper" v-loading="loading">
-        <div ref="chartRef" class="echarts-box"></div>
+      <div class="overview-grid">
+        <div class="overview-item">
+          <span class="label">累计阅读</span>
+          <span class="value">{{ overviewData.totalHours }} <small>小时</small></span>
+        </div>
+        <div class="overview-item">
+          <span class="label">连续打卡</span>
+          <span class="value">{{ overviewData.continuousDays }} <small>天</small></span>
+        </div>
+        <div class="overview-item">
+          <span class="label">完读书籍</span>
+          <span class="value">{{ overviewData.finishedBooks }} <small>本</small></span>
+        </div>
+      </div>
+
+      <div class="charts-grid" v-loading="loading">
+        <div class="chart-box">
+          <h3>近 7 天阅读时长</h3>
+          <div ref="barChartRef" class="echarts-box"></div>
+          <div v-if="!loading && !barChartRef" class="empty-tip">暂无阅读数据</div>
+        </div>
         
-        <div v-if="!loading && (!chartRef)" class="empty-tip">
-          暂无阅读数据
+        <div class="chart-box">
+          <h3>阅读时间分配</h3>
+          <div ref="pieChartRef" class="echarts-box"></div>
+          <div v-if="!loading && !pieChartRef" class="empty-tip">暂无分布数据</div>
         </div>
       </div>
     </div>
@@ -70,30 +120,30 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* 1. 外层容器：占满 ReaderView 的 layout-content */
+/* 外层容器 */
 .stats-container {
   width: 100%;
   height: 100%;
-  padding: 20px;       /* 留一点内边距，不要贴边 */
+  padding: 20px;
   box-sizing: border-box;
   background-color: var(--app-bg);
-  display: flex;       /* 使用 Flex 让卡片居中或拉伸 */
+  display: flex;
   flex-direction: column;
 }
 
-/* 2. 卡片主体：自动拉伸填满空间 */
+/* 卡片主体 */
 .stats-card {
-  flex: 1;             /* 关键：自动占满剩余高度 */
-  width: 100%;         /* 占满宽度 */
+  flex: 1;
+  width: 100%;
   background: var(--surface-bg);
   border-radius: 12px;
   border: 1px solid var(--border-color);
   box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-  display: flex;       /* 卡片内部也用 Flex */
-  flex-direction: column; /* 上下布局：头部在上，图表在下 */
+  display: flex;
+  flex-direction: column;
   padding: 24px;
   box-sizing: border-box;
-  overflow: hidden;    /* 防止内容溢出 */
+  overflow: hidden;
 }
 
 /* 头部样式 */
@@ -101,8 +151,8 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
-  flex-shrink: 0;      /* 防止头部被压缩 */
+  margin-bottom: 24px;
+  flex-shrink: 0;
 }
 
 .title-group h2 {
@@ -123,23 +173,76 @@ onMounted(() => {
   gap: 16px;
 }
 
-/* 3. 图表容器：占满卡片剩余空间 */
-.chart-wrapper {
-  flex: 1;             /* 关键：占满剩余高度 */
-  width: 100%;
-  min-height: 0;       /* 关键：防止 Flex 子元素溢出问题 */
+/* 新增：数据概览网格 */
+.overview-grid {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 24px;
+  flex-shrink: 0;
+}
+.overview-item {
+  flex: 1;
+  background-color: var(--app-bg); /* 或者使用 var(--hover-bg) */
+  padding: 16px 20px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 1px solid var(--border-color);
+}
+.overview-item .label {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+.overview-item .value {
+  font-size: 28px;
+  font-weight: bold;
+  color: var(--text-primary);
+}
+.overview-item .value small {
+  font-size: 14px;
+  font-weight: normal;
+  color: var(--text-secondary);
+  margin-left: 4px;
+}
+
+/* 修改：多图表网格布局 */
+.charts-grid {
+  flex: 1;
+  display: flex;
+  gap: 20px;
+  min-height: 0; /* 防止溢出 */
+}
+
+.chart-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   position: relative;
+  /* 如果你想让图表也有独立的卡片感，可以放开下面两行注释 */
+  /* background: var(--app-bg); */
+  /* border-radius: 8px; padding: 12px; border: 1px solid var(--border-color); */
+}
+
+.chart-box h3 {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin: 0 0 12px 0;
+  text-align: center;
+  flex-shrink: 0;
 }
 
 .echarts-box {
+  flex: 1;
   width: 100%;
-  height: 100%;        /* 跟随 wrapper 的高度 */
+  height: 100%;
 }
 
-/* 按钮样式 */
+/* 按钮与提示样式保持不变 */
 .refresh-btn {
   padding: 8px 16px;
-  background-color: var(--active-bg); /* 使用你的主题色变量 */
+  background-color: var(--active-bg);
   color: var(--active-text);
   border: none;
   border-radius: 6px;

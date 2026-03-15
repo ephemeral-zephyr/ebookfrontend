@@ -165,6 +165,7 @@ export function useReader() {
     clearSearch: search.clearSearch,
 
     annotations: notes.annotations,
+    clearAnnotations: notes.clearAnnotations, // 导出此方法
     removeAnnotation: notes.removeAnnotation,
     updateAnnotation: notes.updateAnnotation,
     

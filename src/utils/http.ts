@@ -5,7 +5,7 @@ const http = axios.create({
   // ✅ 改成这样
   baseURL: '', 
   timeout: 10000,
-  withCredentials: true // 👈 【核心修复】必须加这一行，允许跨域携带 Cookie
+  withCredentials: true // 必须加这一行，允许跨域携带 Cookie
 })
 
 http.interceptors.request.use(

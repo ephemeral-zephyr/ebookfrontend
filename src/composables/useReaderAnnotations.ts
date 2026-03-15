@@ -350,6 +350,11 @@ export function useReaderAnnotations(
     }
   }
 
+  /*清空当前所有标注*/
+  const clearAnnotations = () => {
+      annotations.value = []
+  }
+
   return {
     annotations,
     menuState,
@@ -361,6 +366,7 @@ export function useReaderAnnotations(
     loadAnnotations,
     copyText,
     deleteCurrentSelection,
-    editCurrentNote
+    editCurrentNote,
+    clearAnnotations, // 导出此方法
   }
 }

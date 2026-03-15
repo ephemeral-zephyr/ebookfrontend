@@ -1,9 +1,13 @@
 import { ref, onUnmounted } from 'vue'
 import * as echarts from 'echarts'
 
-export function useReaderStats(chartRef: any) {
+// 接收两个 ref：柱状图和环形图
+export function useReaderStats(barChartRef: any, pieChartRef: any) {
   const loading = ref(false)
-  let chartInstance: echarts.ECharts | null = null
+  
+  // 维护两个图表实例
+  let barChartInstance: echarts.ECharts | null = null
+  let pieChartInstance: echarts.ECharts | null = null
 
   // 辅助函数：生成最近 7 天的日期字符串 (YYYY-MM-DD)
   const getLast7Days = () => {
@@ -16,17 +20,18 @@ export function useReaderStats(chartRef: any) {
     return dates
   }
 
-  const initChart = (data: any[]) => {
-    if (!chartRef.value) return
+  // ================= 1. 初始化柱状图 (原 initChart) =================
+  const initBarChart = (data: any[]) => {
+    if (!barChartRef.value) return
 
     // 销毁旧实例
-    if (chartInstance) {
-      chartInstance.dispose()
+    if (barChartInstance) {
+      barChartInstance.dispose()
     }
 
-    chartInstance = echarts.init(chartRef.value)
+    barChartInstance = echarts.init(barChartRef.value)
 
-    // 🛡️ 1. 数据处理逻辑优化
+    // 数据处理逻辑优化
     let dates: string[] = []
     let durations: number[] = []
 
@@ -41,100 +46,149 @@ export function useReaderStats(chartRef: any) {
     }
 
     const option = {
-      // 标题留空，由外部组件控制
       title: { text: '', left: 'center' },
-      
       tooltip: {
         trigger: 'axis',
-        // 优化 Tooltip 样式，带上单位
         formatter: (params: any) => {
           const item = params[0]
-          // 显示一个小圆点 + 日期 + 时长
           return `${item.name}<br/>
                   ${item.marker} 阅读时长: <b>${item.value}</b> 分钟`
         }
       },
-      
       grid: {
-        left: '3%',
-        right: '4%',
-        bottom: '3%',
-        // ✅ 修复点1：增加顶部距离，防止 Y 轴名称被遮挡
-        top: '15%', 
-        containLabel: true
+        left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true
       },
-      
       xAxis: {
         type: 'category',
         data: dates,
         axisTick: { alignWithLabel: true },
-        axisLine: { lineStyle: { color: '#999' } } // 轴线颜色变淡一点
+        axisLine: { lineStyle: { color: '#999' } }
       },
-      
       yAxis: {
         type: 'value',
-        // ✅ 修复点1补充：Y轴名称设置
         name: '时长 (分钟)', 
         nameTextStyle: {
           color: '#666',
-          padding: [0, 0, 0, 20] // [上, 右, 下, 左] 微调位置，向右推一点
+          padding: [0, 0, 0, 20]
         },
         splitLine: {
-          lineStyle: {
-            type: 'dashed', // 虚线网格，更好看
-            color: '#eee'
-          }
+          lineStyle: { type: 'dashed', color: '#eee' }
         }
       },
-      
       series: [
         {
           name: '阅读时长',
           type: 'bar',
-          barWidth: '40%', // 柱子稍微细一点，更精致
+          barWidth: '40%',
           data: durations,
-          // ✅ 修复点2：显示背景色，这样 0 值也能看到一个灰色的槽
           showBackground: true,
           backgroundStyle: {
-            color: 'rgba(180, 180, 180, 0.1)', // 浅灰色背景
+            color: 'rgba(180, 180, 180, 0.1)',
             borderRadius: 4
           },
           itemStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: '#409EFF' }, // 渐变色：上深
-              { offset: 1, color: '#79bbff' }  // 渐变色：下浅
+              { offset: 0, color: '#409EFF' },
+              { offset: 1, color: '#79bbff' } 
             ]),
-            borderRadius: [4, 4, 0, 0] // 柱子顶部圆角
+            borderRadius: [4, 4, 0, 0]
           },
-          // ✅ 修复点2补充：强制显示数值标签，0 也会显示
           label: {
-            show: true,
-            position: 'top',
-            color: '#666',
-            formatter: (params: any) => {
-              // 如果是 0，也显示，或者返回 '' 隐藏
-              return params.value
-            }
+            show: true, position: 'top', color: '#666',
+            formatter: (params: any) => params.value
           }
         }
       ]
     }
 
-    chartInstance.setOption(option)
+    barChartInstance.setOption(option)
   }
 
-  const resizeHandler = () => {
-    chartInstance?.resize()
+  // ================= 2. 初始化环形图 (新功能) =================
+  const initPieChart = (data: any[]) => {
+    if (!pieChartRef.value) return
+
+    if (pieChartInstance) {
+      pieChartInstance.dispose()
+    }
+
+    pieChartInstance = echarts.init(pieChartRef.value)
+
+    // 数据处理：如果没有数据，给一个默认的灰色占位
+    const pieData = data && data.length > 0 
+      ? data 
+      : [{ name: '暂无阅读数据', value: 0, itemStyle: { color: '#e4e7ed' } }]
+
+    const option = {
+      tooltip: {
+        trigger: 'item',
+        formatter: (params: any) => {
+          // 如果是暂无数据，不显示具体数值的 tooltip
+          if (params.name === '暂无阅读数据') return params.name
+          return `${params.marker} ${params.name}<br/>时长: <b>${params.value}</b> 分钟 (${params.percent}%)`
+        }
+      },
+      legend: {
+        bottom: '0%',  // 图例放在底部
+        left: 'center',
+        icon: 'circle',
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { color: '#666' }
+      },
+      series: [
+        {
+          name: '阅读时间分配',
+          type: 'pie',
+          radius: ['45%', '70%'], // 环形图的内外半径
+          center: ['50%', '45%'], // 中心点向上偏移一点，给底部的 legend 留空间
+          avoidLabelOverlap: false,
+          itemStyle: {
+            borderRadius: 8,      // 扇区圆角，更现代的设计
+            borderColor: '#fff',  // 扇区之间的白边
+            borderWidth: 2
+          },
+          label: {
+            show: false,
+            position: 'center'
+          },
+          // 鼠标悬浮在扇区上时，中心显示文字
+          emphasis: {
+            label: {
+              show: true,
+              fontSize: '16',
+              fontWeight: 'bold',
+              formatter: '{b}' // 仅显示书名
+            }
+          },
+          labelLine: {
+            show: false
+          },
+          data: pieData
+        }
+      ]
+    }
+
+    pieChartInstance.setOption(option)
   }
+
+  // ================= 3. 统一处理图表重绘与销毁 =================
+  const resizeHandler = () => {
+    barChartInstance?.resize()
+    pieChartInstance?.resize()
+  }
+  
   window.addEventListener('resize', resizeHandler)
 
   onUnmounted(() => {
     window.removeEventListener('resize', resizeHandler)
-    chartInstance?.dispose()
+    barChartInstance?.dispose()
+    pieChartInstance?.dispose()
   })
 
   return {
     loading,
-    initChart
+    initBarChart,
+    initPieChart
   }
 }
