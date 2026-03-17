@@ -53,3 +53,22 @@ export interface CurrentBookContext {
   id: number       // 本地 IndexedDB ID
   cloudId?: number // 云端 MySQL ID
 }
+
+// --- 原有的代码保持不变 ---
+
+// 🌟 新增：成就勋章的类型定义
+export interface Badge {
+  name: string
+  description: string
+  unlocked: boolean
+  icon: string
+  color: string
+}
+
+// 🌟 新增：阅读概览数据的类型定义
+export interface OverviewStatsData {
+  totalHours: number
+  continuousDays: number
+  finishedBooks: number
+  badges: Badge[] // 明确告诉 TypeScript 这里有一个 badges 数组
+}
