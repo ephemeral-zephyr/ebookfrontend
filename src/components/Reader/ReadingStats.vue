@@ -72,7 +72,16 @@ onMounted(() => {
     <div class="stats-card">
       <div class="header">
         <div class="title-group">
-          <h2>阅读数据看板</h2>
+          <div class="title-wrapper">
+            <div class="icon-box">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="20" x2="18" y2="10"></line>
+                <line x1="12" y1="20" x2="12" y2="4"></line>
+                <line x1="6" y1="20" x2="6" y2="14"></line>
+              </svg>
+            </div>
+            <h2>阅读数据看板</h2>
+          </div>
           <span class="subtitle">记录你的每一次阅读成长</span>
         </div>
         
@@ -155,16 +164,53 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
+/* 标题组整体布局 */
+.title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px; /* 主副标题的呼吸间距 */
+}
+
+/* 主标题行：水平对齐 */
+.title-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 12px; /* 图标和文字的间距 */
+}
+
+/* 🌟 精致的图标微标 (Badge) */
+/* 🌟 极致扁平化的 SVG 图标微标 */
+.icon-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  background: #e6f4ff; /* 极其清透的浅蓝色背景 */
+  color: #1677ff;      /* 纯粹的扁平蓝 */
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(22, 119, 255, 0.12); /* 同色系的微弱弥散阴影 */
+  flex-shrink: 0;
+}
+
+/* 主标题文字 */
 .title-group h2 {
   margin: 0;
+  font-size: 22px;
+  font-weight: 700;
   color: var(--text-primary);
-  font-size: 20px;
+  letter-spacing: 0.5px; /* 微调字间距，更显现代 */
 }
+
+/* 🌟 副标题：精准对齐主标题文字 */
 .subtitle {
   font-size: 13px;
+  font-weight: 500;
   color: var(--text-secondary);
-  margin-top: 4px;
-  display: block;
+  /* 这里的 48px = icon宽度(20) + padding(8*2) + gap(12) */
+  margin-left: 48px; 
+  opacity: 0.8;
+  letter-spacing: 1px;
 }
 
 .actions {

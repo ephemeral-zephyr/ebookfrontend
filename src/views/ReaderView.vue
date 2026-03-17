@@ -11,6 +11,7 @@ import SidebarToc from '@/components/Reader/SidebarToc.vue'
 import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' 
 import EpubViewer from '@/components/Reader/EpubViewer.vue'
 import UserProfile from '@/components/User/UserProfile.vue'
+import { askAiAssistant } from '@/api/ai' 
 import type { SidebarBook } from '@/composables/types'
 import { useBookshelf } from '@/composables/useBookshelf'
 
@@ -21,6 +22,40 @@ const reader = useReader()
 const userStore = useUserStore()
 const bookId = Number(route.params.id)
 const currentUserId = computed(() => userStore.userInfo?.id || 0)
+
+
+// --- 🌟 AI 面板的状态管理 ---
+const showAiPanel = ref(false)
+const isAiLoading = ref(false)
+const aiResult = ref('')
+const aiSourceText = ref('') // 记录选中的原文
+
+// --- 🌟 处理从 EpubViewer 传上来的 AI 动作 ---
+const handleAiAction = async (action: string) => {
+  // 1. 获取选中的文本，并关闭划线菜单 (注意：这里用的是 reader.menuState)
+  const text = reader.menuState.value.text
+  reader.menuState.value.visible = false 
+  
+  // 2. 清除 iframe 内原生的蓝色高亮选中状态
+  const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement
+  iframe?.contentWindow?.getSelection()?.removeAllRanges()
+
+  // 3. 打开侧边栏，显示 Loading
+  aiSourceText.value = text
+  showAiPanel.value = true
+  isAiLoading.value = true
+  aiResult.value = ''
+
+  try {
+    // 4. 调用后端 AI 接口
+    const res = await askAiAssistant(text, action)
+    aiResult.value = (res as any).data || '未获取到内容'
+  } catch (error) {
+    aiResult.value = '服务器开了个小差，请稍后再试。'
+  } finally {
+    isAiLoading.value = false
+  }
+}
 
 // 1. 【修改】viewMode 增加 'profile' 状态，并删除 isProfileOpen
 const viewMode = ref<'shelf' | 'reader' | 'profile' | 'stats'>('shelf')
@@ -300,12 +335,35 @@ onBeforeUnmount(() => {
         @menu-close="reader.menuState.value.visible = false"
         @delete="reader.deleteSelection"
         @edit-note="reader.editNote"
+        
+        @ai-action="handleAiAction" 
       />
 
       <ReadingStats 
         v-else-if="viewMode === 'stats'"
         @close="closeStats"
       />
+
+      <transition name="slide-right">
+        <div v-if="showAiPanel" class="ai-result-panel">
+          <div class="ai-header">
+            <span class="ai-title">🤖 AI 阅读助手</span>
+            <button class="close-btn" @click="showAiPanel = false">×</button>
+          </div>
+          
+          <div class="ai-content">
+            <div class="quote-text">"{{ aiSourceText }}"</div>
+            
+            <div v-if="isAiLoading" class="loading-state">
+              <span class="loader">✨</span> 正在思考中...
+            </div>
+            
+            <div v-else class="ai-answer">
+              {{ aiResult }}
+            </div>
+          </div>
+        </div>
+      </transition>
     </div>
   </div>
 </template>
@@ -359,4 +417,82 @@ onBeforeUnmount(() => {
   /* background: #fff; <-- 删除 */
   background: var(--app-bg); /* ✅ 已修改：内容区背景 */
 }
+
+/* --- AI 结果侧边栏 --- */
+.ai-result-panel {
+  position: absolute; /* 因为放在了相对定位的 layout-content 里，用 absolute 即可 */
+  right: 20px;
+  top: 20px; 
+  width: 320px;
+  background: var(--surface-bg, rgba(255, 255, 255, 0.95));
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--border-color, #f0f0f0);
+  z-index: 9999; 
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ai-header {
+  padding: 14px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border-color, #f0f0f0);
+  background: var(--hover-bg, #fafafa);
+}
+
+.ai-title {
+  font-weight: 600;
+  color: #1677ff;
+  font-size: 15px;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  font-size: 20px;
+  cursor: pointer;
+  color: var(--text-secondary, #999);
+  line-height: 1;
+}
+.close-btn:hover { color: #ff4d4f; }
+
+.ai-content {
+  padding: 16px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.quote-text {
+  font-size: 13px;
+  color: var(--text-secondary, #666);
+  border-left: 3px solid #1677ff;
+  padding-left: 10px;
+  margin-bottom: 16px;
+  background: var(--hover-bg, #f9f9f9);
+  padding: 8px 10px;
+  border-radius: 0 4px 4px 0;
+}
+
+.ai-answer {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary, #333);
+  white-space: pre-wrap; 
+}
+
+.loading-state {
+  color: #1677ff;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 侧滑动画 */
+.slide-right-enter-active, .slide-right-leave-active { transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); }
+.slide-right-enter-from, .slide-right-leave-to { opacity: 0; transform: translateX(20px); }
 </style>

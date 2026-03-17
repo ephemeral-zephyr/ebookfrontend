@@ -20,7 +20,8 @@ const props = defineProps<{
   menuMode: 'create' | 'edit'
 }>()
 
-const emit = defineEmits(['prev', 'next', 'resize', 'close','select-color', 'menu-close','copy','delete','edit-note'])
+// ✅ 修改后：
+const emit = defineEmits(['prev', 'next', 'resize', 'close','select-color', 'menu-close','copy','delete','edit-note', 'ai-action'])
 
 const progressPercent = computed(() => (props.progress * 100).toFixed(2) + '%')
 const viewerContainer = ref<HTMLElement | null>(null)
@@ -151,6 +152,7 @@ onUnmounted(() => {
         @copy="emit('copy')"
         @delete="emit('delete')"     
         @edit-note="emit('edit-note')"
+        @ai-action="(action) => emit('ai-action', action)"
       />
     </div>
 
