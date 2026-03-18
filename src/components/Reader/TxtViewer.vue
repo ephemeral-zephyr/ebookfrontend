@@ -70,7 +70,7 @@ const handleScroll = (e: Event) => {
   // ✅ 计算原始小数进度并保存
   const percentRaw = scrollTop / (scrollHeight - clientHeight)
   progressPercent.value = (percentRaw * 100).toFixed(2) + '%'
-  saveProgress(percentRaw) // 触发防抖保存
+  saveProgress(percentRaw) //触发防抖保存
 }
 
 // ✅ 新增：监听 isLoading 状态，当解析完成且 DOM 渲染完毕时，恢复阅读进度
