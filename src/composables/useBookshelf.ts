@@ -130,76 +130,89 @@ export function useBookshelf() {
   }
 
   // --- 内部通用逻辑：处理并保存书籍 ---
-  const processAndSaveBook = async (arrayBuffer: ArrayBuffer, fileName: string = 'unknown.epub') => {
-    const book = ePub(arrayBuffer)
-    await book.ready
-    const metadata = await book.loaded.metadata
-    
-    // 提取封面
-    let coverBlob: Blob | null = null
-    try {
-      const coverUrl = await book.coverUrl()
-      if (coverUrl) {
-        const response = await fetch(coverUrl)
-        coverBlob = await response.blob()
+  const processAndSaveBook = async (
+    buffer: ArrayBuffer,
+    fileName: string = 'unknown_file',
+    format: 'epub' | 'pdf' | 'txt'
+  ) => {
+    let title = fileName
+    let author = '未知作者'
+    let safeCover: string | Blob = '' // 默认空封面
+    const fileBlob = new Blob([buffer])
+
+    // 1. 根据不同格式，采取不同的解析策略
+    if (format === 'epub') {
+      try {
+        // 只有 EPUB 格式才调用 epubjs 进行深度解析
+        const book = ePub(buffer)
+        await book.ready
+        const metadata = await book.loaded.metadata
+        
+        title = metadata.title || fileName
+        author = metadata.creator || '未知作者'
+
+        // 解析封面的原有逻辑 (你原本怎么写就怎么写，下面是示例)
+        const coverUrl = await book.coverUrl()
+        if (coverUrl) {
+          const response = await fetch(coverUrl)
+          safeCover = await response.blob()
+        }
+      } catch (e) {
+        console.error('EPUB 解析元数据失败，将使用默认信息', e)
       }
-    } catch (e) {}
+    } else if (format === 'txt') {
+      // TXT 格式极简处理：去掉后缀名当书名，没有封面
+      title = fileName.replace(/\.txt$/i, '')
+      author = '纯文本文件'
+    } else if (format === 'pdf') {
+      title = fileName.replace(/\.pdf$/i, '')
+    }
 
-    const safeCover = coverBlob || getRandomColor()
-    
-    const fileBlob = new Blob([arrayBuffer], { type: 'application/epub+zip' })
-    const fileObj = new File([fileBlob], fileName, { type: 'application/epub+zip' })
-
-    // ✅【修改点 1】：获取插入后的 localId
+    // 2. 统一存入数据库
     const localId = await db.books.add({
-      userId: userStore.userInfo?.id || 0,
-      title: metadata.title || '未知标题',
-      author: metadata.creator || '未知作者',
+      userId: userStore.userInfo?.id || 0, // 注意：根据你实际的 userStore 调整
+      title: title,
+      author: author,
       data: fileBlob,
       cover: safeCover,
       addTime: Date.now(),
-      progress: 0
-    }) as number // 类型断言
+      progress: 0,
+      format: format // ✅ 重点：存入我们传进来的 format
+    }) as number
 
-    // 上传到云端
-    if (userStore.token) {
-      const formData = new FormData()
-      formData.append('file', fileObj)
-      const cloudCover = coverBlob || new Blob([''], { type: 'image/jpeg' })
-      formData.append('cover', cloudCover, 'cover.jpg')
-      formData.append('title', metadata.title || '未知标题')
-      formData.append('author', metadata.creator || 'Unknown')
-      
-      try {
-        const res: any = await uploadBookToCloud(formData)
-        // ✅【核心修复 3】：上传成功后，立即把 CloudID 更新回本地数据库
-        if (res.data && res.data.id) {
-           console.log(`[导入成功] 获得 CloudID: ${res.data.id}，正在绑定...`)
-           await db.books.update(localId, { cloudId: res.data.id })
-           // 如果不更新，下次进阅读器还是会报 "没有cloudId"
-        }
-      } catch (err) {
-        console.error('书籍上传云端失败，仅本地保存', err)
-      }
-    }
+    return localId
   }
 
   // --- 交互逻辑：文件上传 ---
-  const handleFileUpload = async (file: File) => {
-    if (!file) return
-    uploading.value = true
-    try {
-      const buffer = await file.arrayBuffer()
-      await processAndSaveBook(buffer, file.name)
-      await loadBooks()
-      return true
-    } catch (e) {
-      console.error(e)
-      throw new Error('导入失败，请确保是有效的 EPUB 文件')
-    } finally {
-      uploading.value = false
-    }
+  // --- 交互逻辑：文件上传 ---
+const handleFileUpload = async (file: File) => {
+  if (!file) return
+
+  // ✅ 1. 获取文件后缀名并转换为小写
+  const extension = file.name.split('.').pop()?.toLowerCase() as 'epub' | 'pdf' | 'txt' | undefined;
+  
+  // ✅ 2. 校验格式是否支持
+  if (!extension || !['epub', 'pdf', 'txt'].includes(extension)) {
+    // 这里可以换成你项目里用的 UI 提示弹窗，比如 ElMessage.warning(...)
+    throw new Error('暂不支持该格式！目前仅支持 epub, pdf, txt'); 
   }
+
+  uploading.value = true
+  try {
+    const buffer = await file.arrayBuffer()
+    
+    // ✅ 3. 将提取出的 format (extension) 作为第三个参数传给 processAndSaveBook
+    await processAndSaveBook(buffer, file.name, extension) 
+    
+    await loadBooks()
+    return true
+  } catch (e) {
+    console.error(e)
+    throw new Error(`导入失败，请确保是有效的 ${extension?.toUpperCase()} 文件`)
+  } finally {
+    uploading.value = false
+  }
+}
 
   // --- 交互逻辑：URL 导入 ---
   const handleUrlImport = async (url: string) => {

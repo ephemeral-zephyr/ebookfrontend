@@ -1,3 +1,5 @@
+import type { Ref } from 'vue'
+
 export interface TocItem {
   label: string
   href: string
@@ -71,4 +73,29 @@ export interface OverviewStatsData {
   continuousDays: number
   finishedBooks: number
   badges: Badge[] // 明确告诉 TypeScript 这里有一个 badges 数组
+}
+
+// src/composables/types.ts
+
+// 定义统一的目录项结构
+export interface ITocItem {
+  id: string;
+  label: string;
+  href: string;
+  subitems?: ITocItem[];
+}
+
+// 定义统一的阅读器核心接口
+export interface IReaderCore {
+  // 状态
+  progress: Ref<number>;       // 阅读进度 (0-100)
+  toc: Ref<ITocItem[]>;        // 目录
+  currentChapter: Ref<string>; // 当前章节名
+  
+  // 方法
+  initBook: (fileData: ArrayBuffer | Blob) => Promise<void>; // 初始化书籍
+  nextPage: () => void;        // 下一页
+  prevPage: () => void;        // 上一页
+  jumpTo: (href: string | number) => void; // 跳转到指定位置
+  destroy: () => void;         // 销毁实例，释放内存
 }

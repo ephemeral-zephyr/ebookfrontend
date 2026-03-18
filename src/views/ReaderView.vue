@@ -10,19 +10,48 @@ import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
 import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' 
 import EpubViewer from '@/components/Reader/EpubViewer.vue'
+// ✅【新增】引入其他格式的 Viewer（即使文件还没建，先写好占位）
+import TxtViewer from '@/components/Reader/TxtViewer.vue' 
+import PdfViewer from '@/components/Reader/PdfViewer.vue'
 import UserProfile from '@/components/User/UserProfile.vue'
 import { askAiAssistant } from '@/api/ai' 
 import type { SidebarBook } from '@/composables/types'
 import { useBookshelf } from '@/composables/useBookshelf'
+
+// 新增：获取 TxtViewer 实例，为了调用它的 jumpTo 方法
+const txtViewerRef = ref<any>(null)
+
+// 新增：存 TXT 专属的目录
+const txtToc = ref<any[]>([])
+
+// ✅ 智能判断：给侧边栏传哪个目录？
+const currentToc = computed(() => {
+  return currentBookFormat.value === 'epub' ? reader.toc.value : txtToc.value
+})
+
+// ✅ 智能判断：侧边栏目录被点击时，该调谁的跳转？
+const handleTocSelect = (href: string) => {
+  if (currentBookFormat.value === 'epub') {
+    reader.goTo(href) 
+  } else if (currentBookFormat.value === 'txt') {
+    txtViewerRef.value?.jumpTo(href) // TXT 就走 DOM 锚点平滑滚动
+  }
+}
 
 // --- 路由与状态 ---
 const route = useRoute()
 const router = useRouter()
 const reader = useReader()
 const userStore = useUserStore()
-const bookId = Number(route.params.id)
+const bookId = computed(() => Number(route.params.id)) // 确保它是一个响应式 computed 或 ref
+//const bookId = Number(route.params.id)
 const currentUserId = computed(() => userStore.userInfo?.id || 0)
 
+// ✅【新增】用于记录当前正在阅读的书籍格式，默认兜底为 epub 保证旧书能看
+const currentBookFormat = ref<'epub' | 'pdf' | 'txt'>('epub')
+// ✅【新增】临时存一下书籍的原始信息，方便传给其他 Viewer
+const currentBookData = ref<ArrayBuffer | null>(null)
+const currentBookTitle = ref('')
 
 // --- 🌟 AI 面板的状态管理 ---
 const showAiPanel = ref(false)
@@ -97,14 +126,12 @@ const handleOpenStats = () => {
 const loadBookFromRoute = async () => {
   const bookId = Number(route.params.id)
   
-  // A. 如果 URL 里没有 ID，显示书架
   if (!bookId) {
     viewMode.value = 'shelf'
     loadBooksList()
     return
   }
 
-  // B. 如果有 ID，进入阅读模式
   viewMode.value = 'reader' 
   
   if (booksList.value.length === 0) {
@@ -118,9 +145,22 @@ const loadBookFromRoute = async () => {
     if (book && book.data) {
       const arrayBuffer = await book.data.arrayBuffer()
       
-      // ✅✅✅【核心修改点】：传入 book.cloudId 作为第 3 个参数
-      // 现在的顺序是：元素ID, 本地ID, 云端ID, 文件数据
-      await reader.init('viewer', bookId, book.cloudId, arrayBuffer)
+      // ✅【修改核心】：读取书籍的格式、标题并保存
+      currentBookFormat.value = book.format || 'epub' // 如果没有 format 字段，默认当 epub 处理
+      currentBookData.value = arrayBuffer
+      currentBookTitle.value = book.title
+      
+      // ✅【修改核心】：根据不同格式调用不同的初始化逻辑
+      if (currentBookFormat.value === 'epub') {
+        // 原本的 epub 初始化逻辑
+        await reader.init('viewer', bookId, book.cloudId, arrayBuffer)
+      } else if (currentBookFormat.value === 'txt') {
+        // TODO: 这里以后会调用 useTxtCore 的初始化
+        console.log('准备初始化 TXT 引擎...')
+      } else if (currentBookFormat.value === 'pdf') {
+        // TODO: 这里以后会调用 usePdfCore 的初始化
+        console.log('准备初始化 PDF 引擎...')
+      }
       
     } else {
       router.replace('/') 
@@ -265,7 +305,7 @@ onBeforeUnmount(() => {
       :style="{ flexBasis: sidebarWidth + 'px' }"
       
       :currentTab="activeTab"
-      :toc="reader.toc.value"
+      :toc="currentToc"             
       :activeHref="reader.activeHref.value"
       
       :theme="reader.theme.value"
@@ -289,7 +329,7 @@ onBeforeUnmount(() => {
       @update:viewMode="reader.viewMode.value = $event"
       @update:fontFamily="reader.fontFamily.value = $event"
       
-      @select="reader.goTo"
+      @select="handleTocSelect"
       @removeAnnotation="reader.removeAnnotation"
       @updateAnnotation="reader.updateAnnotation"
       @search="reader.doSearch"
@@ -313,30 +353,60 @@ onBeforeUnmount(() => {
         @update-list="loadBooksList" 
       />
 
-      <EpubViewer 
-        v-else-if="viewMode === 'reader'"
-        :title="reader.metadata.value?.title || '加载中...'"
-        :book-id="bookId"
-        :activeHref="reader.activeHref.value"
-        :progress="reader.progress.value"
-        :locationsReady="reader.locationsReady.value"
+      <template v-else-if="viewMode === 'reader'">
         
-        :menuVisible="reader.menuState.value.visible"
-        :menuX="reader.menuState.value.x"
-        :menuY="reader.menuState.value.y"
-        :menuMode="reader.menuState.value.mode"
+        <EpubViewer 
+          v-if="currentBookFormat === 'epub'"
+          :title="reader.metadata.value?.title || currentBookTitle || '加载中...'"
+          :book-id="bookId"
+          :activeHref="reader.activeHref.value"
+          :progress="reader.progress.value"
+          :locationsReady="reader.locationsReady.value"
+          
+          :menuVisible="reader.menuState.value.visible"
+          :menuX="reader.menuState.value.x"
+          :menuY="reader.menuState.value.y"
+          :menuMode="reader.menuState.value.mode"
+          
+          @prev="reader.prev"
+          @next="reader.next"
+          @resize="reader.resize"
+          @close="handleCloseBook" 
+          @select-color="reader.confirmSelection"
+          @copy="reader.copySelection"  
+          @menu-close="reader.menuState.value.visible = false"
+          @delete="reader.deleteSelection"
+          @edit-note="reader.editNote"
+          @ai-action="handleAiAction" 
+        />
+
+        <TxtViewer 
+          v-else-if="viewMode === 'reader' && currentBookFormat === 'txt'"
+          ref="txtViewerRef"
+          :book-id="bookId"                   :bookData="currentBookData"
+          :title="currentBookTitle"
+          :fontSize="reader.fontSize.value"
+          :lineHeight="reader.lineHeight.value"
+          :fontFamily="reader.fontFamily.value"
+          :fontWeight="reader.fontWeight.value"
+          :theme="reader.theme.value"        
+          :viewMode="reader.viewMode.value"  
+          @close="handleCloseBook"
+          @update-toc="t => txtToc = t"       
+        />
+
+        <PdfViewer 
+          v-else-if="currentBookFormat === 'pdf'"
+          :bookData="currentBookData"
+          :title="currentBookTitle"
+          @close="handleCloseBook"
+        />
         
-        @prev="reader.prev"
-        @next="reader.next"
-        @resize="reader.resize"
-        @close="handleCloseBook" 
-        @select-color="reader.confirmSelection"
-        @copy="reader.copySelection"  
-        @menu-close="reader.menuState.value.visible = false"
-        @delete="reader.deleteSelection"
-        @edit-note="reader.editNote"
-        
-        @ai-action="handleAiAction" 
+      </template>
+
+      <ReadingStats 
+        v-else-if="viewMode === 'stats'"
+        @close="closeStats"
       />
 
       <ReadingStats 
