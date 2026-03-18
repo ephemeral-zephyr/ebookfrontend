@@ -24,17 +24,27 @@ const txtViewerRef = ref<any>(null)
 // 新增：存 TXT 专属的目录
 const txtToc = ref<any[]>([])
 
-// ✅ 智能判断：给侧边栏传哪个目录？
+// 1. 【新增】声明 PDF 目录的变量和引用
+const pdfViewerRef = ref<any>(null) // 获取 PDF 组件实例
+const pdfToc = ref<any[]>([])      // 存储 PDF 目录
+
+// 2. 【修改】更新智能目录计算属性（加上 pdf 的判断）
 const currentToc = computed(() => {
-  return currentBookFormat.value === 'epub' ? reader.toc.value : txtToc.value
+  if (currentBookFormat.value === 'epub') return reader.toc.value
+  if (currentBookFormat.value === 'txt') return txtToc.value
+  if (currentBookFormat.value === 'pdf') return pdfToc.value // ✅ 新增：PDF 分流
+  return []
 })
 
-// ✅ 智能判断：侧边栏目录被点击时，该调谁的跳转？
+// 3. 【修改】更新跳转逻辑
 const handleTocSelect = (href: string) => {
   if (currentBookFormat.value === 'epub') {
     reader.goTo(href) 
   } else if (currentBookFormat.value === 'txt') {
-    txtViewerRef.value?.jumpTo(href) // TXT 就走 DOM 锚点平滑滚动
+    txtViewerRef.value?.jumpTo(href)
+  } else if (currentBookFormat.value === 'pdf') {
+    // ✅ 新增：调用 PDF 组件的跳转方法
+    pdfViewerRef.value?.jumpToPage(href) 
   }
 }
 
@@ -397,11 +407,11 @@ onBeforeUnmount(() => {
 
         <PdfViewer 
           v-else-if="currentBookFormat === 'pdf'"
-          :book-id="bookId"
+          ref="pdfViewerRef"                 :book-id="bookId"
           :bookData="currentBookData"
           :title="currentBookTitle"
           @close="handleCloseBook"
-        />
+          @update-toc="t => pdfToc = t"      />
         
       </template>
 
