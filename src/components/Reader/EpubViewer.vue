@@ -309,4 +309,9 @@ onUnmounted(() => {
   color: var(--text-secondary); /* ✅ */
   font-size: 12px; 
 }
+
+::selection {
+  background: rgba(255, 235, 59, 0.3)!important; /* 淡黄色，不再是刺眼的深蓝 */
+  color: inherit!important;
+}
 </style>

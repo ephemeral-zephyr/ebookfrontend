@@ -124,8 +124,9 @@ export function useReaderFont(getRendition: () => Rendition | null) {
       const familyStack = fontMap[fontFamily.value]
       const fontCss = familyStack ? `font-family: ${familyStack} !important;` : ''
       
+      // 🌟 修复 1：摒弃 body *，使用精准的文本标签选择器
       styleEl.innerHTML = `
-        html, body, body * {
+        p, span, div, h1, h2, h3, h4, h5, h6, li, a {
           line-height: ${lineHeight.value} !important;
           ${fontCss}
           font-weight: ${fontWeight.value} !important;
@@ -145,6 +146,19 @@ export function useReaderFont(getRendition: () => Rendition | null) {
       isFontHookRegistered = true
   }
 
+  // 🌟 新增：专门处理视图结构的函数
+  const applyViewMode = () => {
+    const r = getRendition()
+    if (!r) return
+    
+    r.flow('paginated')
+    if (viewMode.value === 'single') {
+      r.spread('none')
+    } else {
+      r.spread('auto')
+    }
+  }
+
   const apply = () => {
     const r = getRendition()
     if (!r) return
@@ -160,6 +174,13 @@ export function useReaderFont(getRendition: () => Rendition | null) {
     r.themes.fontSize(fontSize.value + 'px')
     r.themes.override('font-weight', String(fontWeight.value))
 
+    // 🌟 修复 2：利用 epub.js 原生 API 提供行高的默认主题兜底
+    r.themes.default({
+      'p': { 'line-height': `${lineHeight.value} !important` },
+      'div': { 'line-height': `${lineHeight.value} !important` },
+      'span': { 'line-height': `${lineHeight.value} !important` }
+    })
+
     const contents = r.getContents()
     if (Array.isArray(contents)) {
       contents.forEach(c => {
@@ -169,16 +190,15 @@ export function useReaderFont(getRendition: () => Rendition | null) {
         // @ts-ignore
         if (contents.document) injectCustomStyle(contents.document)
     }
-
-    // 视图模式处理
-    r.flow('paginated')
-    if (viewMode.value === 'single') {
-      r.spread('none')
-    } else {
-      r.spread('auto')
-    }
     
-    // 保持原来的位置记忆逻辑 (略)
+    // 🌟 修复 3：通知 epub.js 平滑刷新当前面板即可，不再执行 r.spread() 摧毁视图
+    // 使用 as any 绕过 ts 检查，因为 epub.js 的类型定义不完整
+    const renditionAny = r as any;
+    if (renditionAny.manager && typeof renditionAny.views === 'function') {
+        renditionAny.views().forEach((view: any) => {
+            if (view && view.pane) view.pane.render()
+        })
+    }
   }
 
   onMounted(async () => {
@@ -187,13 +207,19 @@ export function useReaderFont(getRendition: () => Rendition | null) {
     if (r) {
         registerFontHook()
         apply()
+        applyViewMode() // 初始挂载时调用一次视图设置
     }
   })
 
-  // 监听变化
-  watch([fontFamily, fontSize, lineHeight, fontWeight, viewMode], () => {
+  // 🌟 修复 4：拆分 watch，排版改变只调 apply()，视图改变只调 applyViewMode()
+  watch([fontFamily, fontSize, lineHeight, fontWeight], () => {
     apply()
-    saveSettings() // 触发保存
+    saveSettings() 
+  })
+
+  watch(viewMode, () => {
+    applyViewMode()
+    saveSettings() 
   })
 
   watch(() => userStore.userInfo?.id, async () => {

@@ -103,9 +103,9 @@ html, body, #app {
 
 }
 
-::selection {
-  background: rgba(255, 235, 59, 0.3); /* 淡黄色，不再是刺眼的深蓝 */
-  color: inherit;
+::selection { 
+  background: rgba(22, 119, 255, 0.25) !important; 
+  color: inherit !important; 
 }
 
 /* 2. 禁止图片被拖拽 (防止误触) */

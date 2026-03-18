@@ -59,9 +59,43 @@ export function useEpubCore() {
   }
 
   // 【修改点 2】initBook 接收 url 和 initialCfi
+  // --- 新增：轻量级 IndexedDB 缓存辅助函数，用于存储庞大的页码数据 ---
+  const locationsDB = {
+    init(): Promise<IDBDatabase> {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open('EbookLocationsDB', 1)
+        request.onupgradeneeded = (e: any) => {
+          e.target.result.createObjectStore('locations')
+        }
+        request.onsuccess = (e: any) => resolve(e.target.result)
+        request.onerror = () => reject('DB Error')
+      })
+    },
+    async get(key: string): Promise<string | null> {
+      try {
+        const db = await this.init()
+        return new Promise((resolve) => {
+          const tx = db.transaction('locations', 'readonly')
+          const store = tx.objectStore('locations')
+          const req = store.get(key)
+          req.onsuccess = () => resolve(req.result || null)
+          req.onerror = () => resolve(null)
+        })
+      } catch { return null }
+    },
+    async set(key: string, value: string) {
+      try {
+        const db = await this.init()
+        const tx = db.transaction('locations', 'readwrite')
+        tx.objectStore('locations').put(value, key)
+      } catch (e) { console.warn('缓存页码失败', e) }
+    }
+  }
+
+  // --- 替换原有的 initBook 方法 ---
   const initBook = async (el: string, urlOrData: string | ArrayBuffer, initialCfi?: string) => {
     console.log(`[Step 1] initBook 开始调用, URL: ${typeof urlOrData}, 初始CFI: ${initialCfi}`)
-    // 销毁旧实例，防止内存泄漏
+    
     if (book.value) {
       console.log('[Step 1.1] 销毁旧实例')
       book.value.destroy()
@@ -71,22 +105,17 @@ export function useEpubCore() {
       metadata.value = null
     }
 
-    // 初始化新书
-    // 初始化
-      console.log('[Step 2] 创建 ePub 实例')
-      // 针对 Blob URL，有时指定 openAs 会有帮助，但通常 ePub 能自动识别
+    console.log('[Step 2] 创建 ePub 实例')
     book.value = ePub(urlOrData)
+    
     console.log('[Step 3] 等待 book.ready...')
     await book.value.ready
     console.log('[Step 4] book.ready 完成')
 
-    // 【核心修复】类型断言解决 TS 报错
-    // epub.js 的类型定义缺失 package，需要 as any
     metadata.value = (book.value as any).package.metadata
-
     toc.value = book.value.navigation.toc as TocItem[]
-    console.log('[Step 5] 开始 renderTo')
 
+    console.log('[Step 5] 开始 renderTo')
     rendition.value = book.value.renderTo(el, {
       width: '100%',
       height: '100%',
@@ -123,33 +152,46 @@ export function useEpubCore() {
        window.dispatchEvent(event)
     })
 
-    // 【修改点 3】如果有存档位置，直接渲染到存档；否则渲染第一页
-    // 这解决了“无法跳转”的问题，同时也保证了首屏速度
     console.log('[Step 6] 准备 Display 初始位置')
-    console.log('正在渲染初始位置:', initialCfi || '首页')
-    await rendition.value.display(initialCfi || undefined)
-    console.log('[Step 7] Display 完成，内容应该可见了')
+    
+    // 🌟 核心提速 1：去掉 await，不要让渲染阻塞代码往下走，让浏览器立刻开始绘制首屏
+    rendition.value.display(initialCfi || undefined).then(() => {
+      console.log('[Step 7] 首屏 Display 渲染上屏！用户现在已经能看到书了')
+    })
 
-    // 【关键修改】：这里加 try-catch，防止页码计算失败导致一直 Loading
-    try {
-      // 先生成少量的，保证进度条能出来 (比如先分 1000 份，或者根据实际情况)
-      // 这里的参数 160 是字符数，越小越精确但越慢
-      await book.value.locations.generate(1000) 
-      console.log('[Step 9] 页码计算完成')
-      locationsReady.value = true
-    } catch (locErr) {
-      console.error('[Step 9 Error] 页码计算出错，但阅读应该不受影响:', locErr)
-      // 即使出错，也设为 true，去掉“加载中”提示，只是进度条可能不准
-      locationsReady.value = true 
-    }
-    // 后台计算页码，不阻塞显示
-    // book.value.locations.generate(160).then(() => {
-    //     console.log('页码计算完成')
-    //     locationsReady.value = true
-    // }).catch((err: any) => {
-    //     console.error('页码计算失败', err)
-    // })
+    // 🌟 核心提速 2：利用 setTimeout 将高耗时的页码计算推迟 500ms
+    // 留出宝贵的时间窗口让浏览器完成 CSS 动画和 DOM 绘制
+    setTimeout(async () => {
+      try {
+        console.log('[Step 8] 开始后台处理页码...')
+        // 使用电子书自带的唯一标识符（如 ISBN 或 UUID）作为缓存 Key
+        const bookKey = metadata.value?.identifier || (typeof urlOrData === 'string' ? urlOrData : 'temp_book_key')
+        
+        // 尝试从本地数据库读取缓存
+        const cachedLocations = await locationsDB.get(bookKey)
 
+        if (cachedLocations) {
+          console.log('[Step 9] 命中缓存！瞬间还原页码数据')
+          book.value?.locations.load(cachedLocations)
+          locationsReady.value = true
+        } else {
+          console.log('[Step 9] 无缓存，执行首次后台计算 (这可能需要几秒钟，但不影响用户阅读)')
+          // 这里的 1600 代表大约每页 1600 个字符进行切割，比 1000 计算更快，更符合现代屏幕
+          await book.value?.locations.generate(1600) 
+          
+          // 计算完毕后，序列化并存入本地缓存，下次直接秒开
+          const locationsToSave = book.value?.locations.save()
+          if (locationsToSave) {
+            await locationsDB.set(bookKey, locationsToSave)
+          }
+          console.log('[Step 10] 页码计算并缓存完成')
+          locationsReady.value = true
+        }
+      } catch (locErr) {
+        console.error('[Step Error] 页码处理异常:', locErr)
+        locationsReady.value = true 
+      }
+    }, 500)
   }
 
   const bindRelocated = (cb: (loc: EpubLocation) => void) => {
