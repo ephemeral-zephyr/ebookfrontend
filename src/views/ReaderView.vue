@@ -397,6 +397,7 @@ onBeforeUnmount(() => {
 
         <PdfViewer 
           v-else-if="currentBookFormat === 'pdf'"
+          :book-id="bookId"
           :bookData="currentBookData"
           :title="currentBookTitle"
           @close="handleCloseBook"
