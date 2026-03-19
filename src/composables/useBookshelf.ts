@@ -4,6 +4,7 @@ import { db } from '@/db'
 import { useUserStore } from '@/stores/user'
 import { uploadBookToCloud, getBooksFromCloud, deleteBookFromCloud,importBookFromUrl } from '@/api/reader'
 import ePub from 'epubjs'
+import { usePdfCore } from '@/composables/usePdfCore'
 
 export interface DisplayBook {
   localId?: number
@@ -17,6 +18,7 @@ export interface DisplayBook {
 }
 
 export function useBookshelf() {
+  const { generatePdfCover } = usePdfCore() // 🌟 获取抓取封面的武器
   const userStore = useUserStore()
 
   // --- 状态定义 ---
@@ -130,6 +132,7 @@ export function useBookshelf() {
   }
 
   // --- 内部通用逻辑：处理并保存书籍 ---
+  // --- 內部通用邏輯：處理並保存書籍（修復版：支持雲端同步） ---
   const processAndSaveBook = async (
     buffer: ArrayBuffer,
     fileName: string = 'unknown_file',
@@ -137,48 +140,98 @@ export function useBookshelf() {
   ) => {
     let title = fileName
     let author = '未知作者'
-    let safeCover: string | Blob = '' // 默认空封面
-    const fileBlob = new Blob([buffer])
+    let safeCover: Blob | string = '' 
+    
+    // 1. 根據格式準備 MIME 類型，用於構建上傳文件對象
+    const mimeMap = {
+      epub: 'application/epub+zip',
+      pdf: 'application/pdf',
+      txt: 'text/plain'
+    }
+    const fileBlob = new Blob([buffer], { type: mimeMap[format] })
+    const fileObj = new File([fileBlob], fileName, { type: mimeMap[format] })
 
-    // 1. 根据不同格式，采取不同的解析策略
+    // 2. 解析元數據
     if (format === 'epub') {
       try {
-        // 只有 EPUB 格式才调用 epubjs 进行深度解析
         const book = ePub(buffer)
         await book.ready
         const metadata = await book.loaded.metadata
-        
         title = metadata.title || fileName
         author = metadata.creator || '未知作者'
 
-        // 解析封面的原有逻辑 (你原本怎么写就怎么写，下面是示例)
         const coverUrl = await book.coverUrl()
         if (coverUrl) {
           const response = await fetch(coverUrl)
           safeCover = await response.blob()
         }
       } catch (e) {
-        console.error('EPUB 解析元数据失败，将使用默认信息', e)
+        console.error('EPUB 解析失敗', e)
       }
-    } else if (format === 'txt') {
-      // TXT 格式极简处理：去掉后缀名当书名，没有封面
-      title = fileName.replace(/\.txt$/i, '')
-      author = '纯文本文件'
-    } else if (format === 'pdf') {
+    } // 🌟 核心改进点：PDF 上传时立刻抓取第一页
+    else if (format === 'pdf') {
       title = fileName.replace(/\.pdf$/i, '')
+      author = 'PDF 文档'
+      try {
+        console.log('📸 正在生成 PDF 首页封面...')
+        // 直接利用上传的 buffer 生成封面 Blob
+        const pdfCoverBlob = await generatePdfCover(buffer, 200)
+        if (pdfCoverBlob) {
+          safeCover = pdfCoverBlob
+          console.log('✅ PDF 封面抓取完成')
+        }
+      } catch (e) {
+        console.error('PDF 封面抓取失败', e)
+      }
+    } 
+    else if (format === 'txt') {
+      title = fileName.replace(/\.txt$/i, '')
+      author = '纯文本'
     }
 
-    // 2. 统一存入数据库
+    // 如果沒有封面，給一個隨機色背景（僅本地顯示用）
+    const dbCover = safeCover || getRandomColor()
+
+    // 3. 存入本地數據庫，拿到 localId
     const localId = await db.books.add({
-      userId: userStore.userInfo?.id || 0, // 注意：根据你实际的 userStore 调整
+      userId: currentUserId.value,
       title: title,
       author: author,
       data: fileBlob,
-      cover: safeCover,
+      cover: dbCover,
       addTime: Date.now(),
       progress: 0,
-      format: format // ✅ 重点：存入我们传进来的 format
+      format: format
     }) as number
+
+    // 4. 🚀 恢復雲端上傳邏輯
+    if (userStore.token) {
+      console.log(`[雲端] 正在同步 ${title} 到服務器...`)
+      const formData = new FormData()
+      formData.append('file', fileObj)
+      
+      // 處理封面：如果是 Blob 則上傳，否則傳個空的防止後端報錯
+      const uploadCover = safeCover instanceof Blob 
+        ? safeCover 
+        : new Blob([''], { type: 'image/jpeg' })
+      
+      formData.append('cover', uploadCover, 'cover.jpg')
+      formData.append('title', title)
+      formData.append('author', author)
+      formData.append('format', format) // ✅ 傳送格式給後端
+
+      try {
+        const res: any = await uploadBookToCloud(formData)
+        
+        // ✅ 核心：上傳成功後，綁定 CloudID
+        if (res.data && res.data.id) {
+          console.log(`[同步成功] 已綁定 CloudID: ${res.data.id}`)
+          await db.books.update(localId, { cloudId: res.data.id })
+        }
+      } catch (err) {
+        console.error('書籍同步到雲端失敗，僅保留本地副本', err)
+      }
+    }
 
     return localId
   }

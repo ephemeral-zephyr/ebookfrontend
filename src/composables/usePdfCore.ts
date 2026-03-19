@@ -122,7 +122,8 @@ export function usePdfCore() {
       // 执行原画级渲染 (这里传 renderViewport，不再需要 transform 矩阵)
       const renderTask = page.render({
         canvasContext: context,
-        viewport: renderViewport
+        viewport: renderViewport,
+        canvas: canvas
       })
       await renderTask.promise
 
@@ -163,5 +164,112 @@ export function usePdfCore() {
     }
   }
 
-  return { pdfDoc, numPages, isLoading, initPdf, renderPage,extractOutline }
+  // 在 usePdfCore.ts 的 return 之前添加
+  const doSearch = async (q: string, onProgress?: (res: any[]) => void) => {
+  // 🌟 1. 初始检查
+  if (!pdfDoc.value || !q) return []
+  
+  const results: any[] = []
+  
+  for (let i = 1; i <= numPages.value; i++) {
+    // 🌟 2. 【核心修复】自毁检查：
+    // 如果 pdfDoc.value 变 null 了，说明用户已经退出了这本书，立刻跳出循环！
+    if (!pdfDoc.value) {
+      console.log('⚡ 搜索任务已随书籍关闭而中止');
+      break; 
+    }
+
+    try {
+      const page = await pdfDoc.value.getPage(i)
+      const content = await page.getTextContent()
+      const text = content.items.map((item: any) => (item as any).str).join(' ')
+      
+      if (text.includes(q)) {
+        const match = {
+          cfi: `page-${i}`,
+          excerpt: text.substring(0, 100) + '...',
+          label: `第 ${i} 页`
+        }
+        results.push(match)
+        if (onProgress) onProgress([match])
+      }
+    } catch (e) {
+      console.warn(`搜索第 ${i} 页失败`, e)
+    }
+  }
+  return results
+  }
+
+  // ==========================================
+  // 🌟 🌟 🌟 新增核心：将 PDF 首页转换为封面的工具函数
+  // ==========================================
+  
+  /**
+   * @param bookData PDF 文件的 ArrayBuffer
+   * @param targetWidth 生成封面的目标宽度（默认200px，既清晰文件又小）
+   * @returns 返回图片的 Blob 数据，如果失败则返回 null
+   */
+  const generatePdfCover = async (bookData: ArrayBuffer, targetWidth = 200): Promise<Blob | null> => {
+    try {
+      // 1. 在内存里加载 PDF 文档（这是一个独立的加载任务）
+      const loadingTask = pdfjsLib.getDocument({ data: bookData })
+      const doc = await loadingTask.promise
+      
+      // 2. 抓取第一页
+      const page = await doc.getPage(1)
+      
+      // 3. 计算缩放比例。我们以目标宽度为基准，让高度按比例自适应。
+      // A4比例约 1:1.414
+      const baseViewport = page.getViewport({ scale: 1.0 })
+      const scale = targetWidth / baseViewport.width
+      const viewport = page.getViewport({ scale: scale })
+      
+      // 4. 在内存中创建一个离屏 Canvas (Off-screen Canvas)
+      const canvas = document.createElement('canvas')
+      canvas.width = viewport.width
+      canvas.height = viewport.height
+      const context = canvas.getContext('2d')
+      
+      if (!context) {
+        console.error('❌ [PDF封面生成] 无法创建 Canvas 上下文')
+        await doc.destroy() // 记得清理内存
+        return null
+      }
+      
+      // 🌟 这里非常关键，确保开启最高质量的图像平滑
+      context.imageSmoothingEnabled = true
+      context.imageSmoothingQuality = 'high'
+      
+      // 5. 将第一页渲染到内存里的 Canvas 上
+      await page.render({
+        canvasContext: context,
+        viewport,
+        canvas: canvas
+      }).promise
+      
+      // 6. 销毁文档实例，释放 PDF.js 占用的庞大内存
+      await doc.destroy()
+      
+      // 7. 将 Canvas 内容转换为 Blob (JPEG格式，质量0.8，文件小且清晰)
+      return new Promise((resolve) => {
+        canvas.toBlob((blob) => {
+          if (blob) {
+            console.log(`✅ [PDF封面生成] 成功，尺寸: ${canvas.width}x${canvas.height}, 大小: ${(blob.size / 1024).toFixed(1)} KB`)
+            resolve(blob)
+          } else {
+            console.error('❌ [PDF封面生成] 转换 Blob 失败')
+            resolve(null)
+          }
+        }, 'image/jpeg', 0.8) // 使用 JPEG 可以显著减小 IndexedDB 的存储体积
+      })
+      
+    } catch (error) {
+      console.error('❌ [PDF封面生成] 彻底失败:', error)
+      return null
+    }
+  }
+
+  // 🌟 记得在 return 里把这个新武器交出去
+  return { isLoading, numPages, initPdf, renderPage, extractOutline, doSearch, generatePdfCover }
+
 }

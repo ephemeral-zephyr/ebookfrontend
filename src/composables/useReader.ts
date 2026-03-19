@@ -142,6 +142,7 @@ export function useReader() {
     activeHref: core.activeHref,
     locationsReady: core.locationsReady, 
     progress: progressHelper.progress,
+    updateManualProgress: progressHelper.updateManualProgress,
     // 【新增】：导出元数据，用于显示标题
     metadata: core.metadata,
 
@@ -178,6 +179,7 @@ export function useReader() {
 
     reset: core.resetState,
     startSpeaking, 
-    stopSpeaking
+    stopSpeaking,
+    
   }
 }

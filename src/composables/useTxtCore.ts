@@ -113,5 +113,23 @@ export function useTxtCore() {
     }
   }
 
-  return { paragraphs, toc, isLoading, loadText, getDynamicStyles }
+  // 在 useTxtCore.ts 的 return 之前添加
+  const doSearch = (q: string) => {
+    const results: any[] = []
+    if (!q) return results
+
+    paragraphs.value.forEach((p) => {
+      if (p.text.includes(q)) {
+        results.push({
+          cfi: p.id,           // TXT 的跳转标识就是段落 ID
+          excerpt: p.text,     // 整个段落作为摘要
+          label: '正文片段'     // 统一标签
+        })
+      }
+    })
+    return results
+  }
+
+  return { paragraphs, toc, isLoading, loadText, getDynamicStyles, doSearch }
+
 }

@@ -82,6 +82,7 @@ export function useReaderProgress(
 
   // 2. 保存进度
   const saveProgress = async (cfi: string) => {
+    
     // 1. 此时就把当前的 ID 存下来，不要等到 setTimeout 里再去读 bookId.value
     const currentId = bookId.value 
     if (!currentId) return
@@ -128,6 +129,8 @@ export function useReaderProgress(
   }
 
   // ... handleRelocated, watch, onUnmounted 保持不变 ...
+
+  
   const handleRelocated = (bookInstance: Book, location: EpubLocation) => {
     const cfi = location.start.cfi
     const href = location.start.href
@@ -142,6 +145,14 @@ export function useReaderProgress(
     } else {
       saveProgress(cfi) 
     }
+  }
+
+  // 🌟 3. 新增：手動更新進度 (供 PDF 和 TXT 使用)
+  const updateManualProgress = (percentage: number, locationStr: string) => {
+    if (isNaN(percentage)) return
+    progress.value = percentage
+    currentCfi.value = locationStr
+    saveProgress(locationStr)
   }
 
   watch(locationsReady, (isReady) => {
@@ -169,6 +180,7 @@ export function useReaderProgress(
     progress,
     currentHref,
     loadProgress,
-    handleRelocated
+    handleRelocated,
+    updateManualProgress // 🌟 導出給 PDF/TXT 使用
   }
 }

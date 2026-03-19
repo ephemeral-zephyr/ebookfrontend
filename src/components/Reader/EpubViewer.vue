@@ -156,16 +156,23 @@ onUnmounted(() => {
       />
     </div>
 
-    <div class="main-footer">
-      <div class="footer-info">{{ activeHref }}</div>
+    <div 
+      class="main-footer epub-footer-standard"
+      :style="{ 
+        '--progress-width': locationsReady ? progressPercent : '0%' 
+      }"
+    >
+      <div class="footer-left">
+        <span class="chapter-label">当前位置</span>
+        <span class="active-cfi" :title="activeHref">{{ activeHref }}</span>
+      </div>
       
-      <div class="footer-progress">
-        <span v-if="!locationsReady" style="color: #999; font-size: 10px;">
-          加载中...
-        </span>
-        <span v-else>
-          {{ progressPercent }}
-        </span>
+      <div class="footer-right">
+        <span v-if="!locationsReady" class="loading-text">进度计算中...</span>
+        <template v-else>
+          <span class="percentage-label">阅读进度</span>
+          <span class="percentage-value">{{ progressPercent }}</span>
+        </template>
       </div>
     </div>
   </div>
@@ -313,5 +320,73 @@ onUnmounted(() => {
 ::selection {
   background: rgba(255, 235, 59, 0.3)!important; /* 淡黄色，不再是刺眼的深蓝 */
   color: inherit!important;
+}
+
+/* --- ✅ EPUB 页脚标准重构 --- */
+.epub-footer-standard {
+  flex: 0 0 32px;
+  height: 32px;
+  background: var(--surface-bg);
+  border-top: 1px solid var(--border-color);
+  
+  /* 🌟 核心排版：左右对齐 */
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  
+  padding: 0 24px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  position: relative; /* 必须加，给进度线定位 */
+  z-index: 10;
+}
+
+/* 🌟 核心：复刻全平台统一的蓝色进度线 */
+.epub-footer-standard::before {
+  content: '';
+  position: absolute;
+  top: -1px; 
+  left: 0;
+  height: 2px;
+  background: var(--active-text, #1677ff);
+  /* 这里的宽度由父级 :style 的变量控制 */
+  width: var(--progress-width, 0%);
+  transition: width 0.4s cubic-bezier(0.23, 1, 0.32, 1); /* 丝滑过渡 */
+  box-shadow: 0 0 4px rgba(22, 119, 255, 0.2);
+}
+
+.footer-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 60%; /* 防止文字过长挤占右侧 */
+}
+
+.active-cfi {
+  font-family: monospace; /* CFI 字符串用等宽字体更有科技感 */
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.footer-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.percentage-value {
+  font-weight: 600;
+  color: var(--active-text);
+  font-variant-numeric: tabular-nums;
+  min-width: 45px;
+  text-align: right;
+}
+
+.loading-text {
+  font-size: 10px;
+  opacity: 0.5;
+  font-style: italic;
 }
 </style>

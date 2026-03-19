@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { watch, onMounted, computed, ref, toRef } from 'vue'
+import { watch, nextTick, computed, ref, toRef } from 'vue'
 import { debounce } from 'lodash-es' 
-import { db } from '@/db'            
+import { db } from '@/db'             
 import { useTxtCore } from '@/composables/useTxtCore'
-import { useTxtAnnotations } from '@/composables/useTxtAnnotations' // ✅ 引入新模块
+import { useTxtAnnotations } from '@/composables/useTxtAnnotations'
 import SelectMenu from '@/components/Reader/SelectionMenu.vue'
-
-
+import type { useReaderProgress } from '@/composables/useReaderProgress'
 
 const props = defineProps<{
   bookId?: number 
@@ -18,38 +17,41 @@ const props = defineProps<{
   fontWeight?: number
   theme?: string
   viewMode?: string
+  reader: ReturnType<typeof useReaderProgress> // 🌟 新增
 }>()
 
 const emit = defineEmits(['close', 'update-toc', 'ai-action', 'update-annotations'])
 
-const { paragraphs, toc, isLoading, loadText, getDynamicStyles } = useTxtCore()
+// 1. 核心解析逻辑
+const { paragraphs, toc, isLoading, loadText, getDynamicStyles, doSearch } = useTxtCore()
 const contentStyle = computed(() => getDynamicStyles(props))
+
 const progressPercent = ref('0.00%')
 const wrapperRef = ref<HTMLElement | null>(null)
 
-// ✅ 初始化抽离出去的划线逻辑模块
+// 2. 划线逻辑模块
 const bookIdRef = toRef(props, 'bookId')
-// 找到 useTxtAnnotations 这一行，改成：
 const { 
   annotationsList, 
   menuState, handleSelection, applyHighlight, handleCopy, handleAiAction,
   restoreAnnotations, handleMarkClick, deleteAnnotation, editNote,
-  removeAnnotation, updateAnnotation // 👈 新增
+  removeAnnotation, updateAnnotation 
 } = useTxtAnnotations(bookIdRef, emit)
 
+// 3. 事件派发
 watch(toc, (newToc) => { emit('update-toc', newToc) })
-// 3. 监听 annotationsList 变化，随时报告给大管家
 watch(annotationsList, (newList) => {
   emit('update-annotations', newList)
 }, { deep: true })
-// 4. 新增一个解析 cfi 并跳转的方法
-// 1. 先定义基础的跳转方法
+
+// 4. 跳转逻辑
 const jumpTo = (id: string) => {
   const el = document.getElementById(id)
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  if (el && wrapperRef.value) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 }
 
-// 2. 再定义基于 CFI 的解析跳转方法 (因为它内部用到了 jumpTo)
 const jumpToCfi = (cfi: string) => {
   if (!cfi.startsWith('txt-loc:')) return
   const parts = cfi.split(':')
@@ -57,32 +59,30 @@ const jumpToCfi = (cfi: string) => {
     const paragraphId = parts[1]
     jumpTo(paragraphId) 
     
-    // 闪烁特效
     const el = document.getElementById(paragraphId)
     if (el) {
       el.style.transition = 'background-color 0.5s'
-      el.style.backgroundColor = 'rgba(22, 119, 255, 0.1)' 
-      setTimeout(() => { el.style.backgroundColor = 'transparent' }, 1500)
+      el.style.backgroundColor = 'rgba(22, 119, 255, 0.15)' 
+      setTimeout(() => { el.style.backgroundColor = 'transparent' }, 2000)
     }
   }
 }
 
-// 3. 一起暴露给父组件
-defineExpose({ jumpTo, jumpToCfi, removeAnnotation, updateAnnotation }) // 👈 加上后两个
+// ✅ 修正：暴露方法给父组件 (去掉了错误的 defineExpose 自引用)
+defineExpose({ 
+  jumpTo, 
+  jumpToCfi, 
+  removeAnnotation, 
+  updateAnnotation, 
+  doSearch 
+})
 
-// --- 进度保存逻辑 ---
-const saveProgress = debounce(async (percentRaw: number) => {
-  if (!props.bookId) return
-  try {
-    await db.progress.put({
-      bookId: props.bookId,
-      cfi: 'txt-scroll-position', 
-      percentage: percentRaw,
-      updatedAt: Date.now()
-    })
-  } catch (e) {
-    console.error('❌ [TXT进度] 保存失败', e)
-  }
+// 5. 进度处理
+const reportProgress = debounce((percentRaw: number, scrollTop: number) => {
+  if (!props.reader) return
+
+  const cfi = `txt-scroll-${scrollTop}` // 🌟 记录滚动位置
+  props.reader.updateManualProgress(percentRaw, cfi)
 }, 500)
 
 const handleScroll = (e: Event) => {
@@ -91,55 +91,58 @@ const handleScroll = (e: Event) => {
   const scrollHeight = target.scrollHeight  
   const clientHeight = target.clientHeight  
 
-  if (scrollHeight <= clientHeight) {
-    progressPercent.value = '100.00%'
-    saveProgress(1)
-    return
-  }
+  if (scrollHeight <= clientHeight) return
+  
   const percentRaw = scrollTop / (scrollHeight - clientHeight)
   progressPercent.value = (percentRaw * 100).toFixed(2) + '%'
-  saveProgress(percentRaw)
+
+  reportProgress(percentRaw, scrollTop) // 🌟 替换这里
 }
 
-// --- 页面加载完成后的恢复逻辑 ---
-watch(isLoading, async (newVal) => {
-  if (!newVal && props.bookId) {
-    try {
-      const record = await db.progress.get(props.bookId)
-      if (record && record.percentage) {
-        setTimeout(() => {
-          if (wrapperRef.value) {
-            const scrollH = wrapperRef.value.scrollHeight
-            const clientH = wrapperRef.value.clientHeight
-            const targetScrollTop = record.percentage * (scrollH - clientH)
-            wrapperRef.value.scrollTo({ top: targetScrollTop, behavior: 'auto' }) 
-          }
-          // ✅ 滚动归位后，立刻恢复页面上的颜色划线
-          restoreAnnotations()
-        }, 300) 
-      } else {
-        // 没有进度也要恢复划线
-        setTimeout(() => restoreAnnotations(), 300)
-      }
-    } catch (e) {
-      console.error('❌ [TXT进度] 恢复失败', e)
-    }
+// 6. 🌟 核心修复：数据加载与状态恢复
+// 使用 immediate: true 确保组件挂载时如果数据已存在，能立刻解析
+watch(() => props.bookData, async (newVal) => {
+  if (newVal) {
+    await loadText(newVal)
+    // 等待 DOM 渲染完成后再恢复进度
+    await nextTick()
+    restoreReadingState()
   }
-})
+}, { immediate: true })
 
-onMounted(() => { loadText(props.bookData) })
-watch(() => props.bookData, (newVal) => { loadText(newVal) })
+const restoreReadingState = async () => {
+  if (!props.bookId || !wrapperRef.value) return
+
+  try {
+    const cfi = await props.reader.loadProgress()
+
+    if (cfi && cfi.startsWith('txt-scroll-')) {
+      const scrollTop = Number(cfi.replace('txt-scroll-', ''))
+      wrapperRef.value.scrollTop = scrollTop
+    }
+
+    // 恢复划线
+    setTimeout(() => {
+      restoreAnnotations()
+    }, 150)
+
+  } catch (e) {
+    console.error('❌ [TXT状态恢复] 失败', e)
+  }
+}
 </script>
 
 <template>
-  <div class="main-content" :style="{ backgroundColor: contentStyle.backgroundColor }">
+  <div class="main-content txt-viewer-root" :style="{ backgroundColor: contentStyle.backgroundColor }">
     
-    <div class="main-header" :style="{ backgroundColor: contentStyle.backgroundColor, borderBottomColor: contentStyle.color }">
-      <div class="book-tab" :style="{ backgroundColor: contentStyle.backgroundColor }">
-        <span class="book-title" :style="{ color: contentStyle.color }" :title="title">{{ title || '未知书籍' }}</span>
-        <span class="close-btn" @click="emit('close')" title="关闭书籍">×</span>
+    <div class="main-header" :style="{ backgroundColor: contentStyle.backgroundColor, borderBottom: `1px solid var(--border-color)` }">
+      <div class="book-tab">
+        <span class="book-title" :style="{ color: contentStyle.color }">{{ title || '纯文本阅读' }}</span>
+        <span class="close-btn" @click="emit('close')">×</span>
       </div>
-      <div class="breadcrumbs" :style="{ color: contentStyle.color }">TXT 阅读模式</div>
+      <div class="breadcrumbs" :style="{ color: contentStyle.color, opacity: 0.6 }">
+        TXT 全文解析模式
+      </div>
     </div>
 
     <div 
@@ -149,12 +152,15 @@ watch(() => props.bookData, (newVal) => { loadText(newVal) })
       @mouseup="handleSelection"
       @touchend="handleSelection"
       @click="handleMarkClick"     
-      >
-      <div v-if="isLoading" class="loading-status" :style="{ color: contentStyle.color }">
-        正在智能提取目录与文本排版...
-      </div>
+    >
+      <transition name="fade">
+        <div v-if="isLoading" class="loading-status" :style="{ color: contentStyle.color }">
+          <div class="spinner"></div>
+          正在智能提取目录与文本排版...
+        </div>
+      </transition>
       
-      <div v-else class="txt-content" :style="contentStyle">
+      <div v-if="!isLoading" class="txt-content" :style="contentStyle">
         <p 
           v-for="p in paragraphs" 
           :key="p.id" 
@@ -169,9 +175,24 @@ watch(() => props.bookData, (newVal) => { loadText(newVal) })
       </div>
     </div>
 
-    <div class="main-footer" :style="{ backgroundColor: contentStyle.backgroundColor, color: contentStyle.color, borderTopColor: contentStyle.color }">
-      <div class="footer-info">纯文本模式</div>
-      <div class="footer-progress">{{ progressPercent }}</div>
+    <div 
+      class="main-footer pdf-footer-style" 
+      :style="{ 
+        backgroundColor: contentStyle.backgroundColor, 
+        color: contentStyle.color, 
+        borderTopColor: 'var(--border-color)',
+        '--progress-width': progressPercent 
+      }"
+    >
+      <div class="footer-left">
+        <span class="current-label">全文共</span>
+        <span class="total-pages">{{ paragraphs.length }} 段</span>
+      </div>
+      
+      <div class="footer-right">
+        <span class="percentage-label">阅读进度</span>
+        <span class="percentage-value">{{ progressPercent }}</span>
+      </div>
     </div>
 
     <SelectMenu
@@ -183,9 +204,9 @@ watch(() => props.bookData, (newVal) => { loadText(newVal) })
       @select-color="applyHighlight"
       @copy="handleCopy"
       @ai-action="handleAiAction"
-      @delete="deleteAnnotation"   @edit-note="editNote"        
-      />
-
+      @delete="deleteAnnotation"
+      @edit-note="editNote"
+    />
   </div>
 </template>
 
@@ -216,5 +237,57 @@ watch(() => props.bookData, (newVal) => { loadText(newVal) })
 }
 .txt-highlight-mark:hover {
   opacity: 0.8;
+}
+
+/* --- ✅ TXT 页脚重构（复刻 PDF 样式） --- */
+.pdf-footer-style {
+  flex: 0 0 32px;
+  height: 32px;
+  display: flex;
+  justify-content: space-between; /* 🌟 核心：左右撑开 */
+  align-items: center;
+  padding: 0 24px;
+  font-size: 11px;
+  position: relative; /* 为进度线定位 */
+  z-index: 10;
+  transition: all 0.3s ease;
+}
+
+/* 🌟 核心：复刻 PDF 的顶部蓝色进度线 */
+.pdf-footer-style::before {
+  content: '';
+  position: absolute;
+  top: -1px; /* 恰好盖在边框线上 */
+  left: 0;
+  height: 2px;
+  background: var(--active-text, #1677ff);
+  /* 这里的变量由 HTML 里的 :style 动态传入 */
+  width: var(--progress-width, 0%);
+  transition: width 0.2s ease-out;
+  box-shadow: 0 0 4px rgba(22, 119, 255, 0.3);
+}
+
+.footer-left, .footer-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.total-pages, .percentage-value {
+  font-weight: 600;
+  /* 适当降低透明度，让视觉更扁平精致 */
+  color: var(--active-text);
+}
+
+.percentage-label {
+  opacity: 0.6;
+  letter-spacing: 0.5px;
+}
+
+/* 让数字在变化时不要跳动 */
+.percentage-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 45px;
+  text-align: right;
 }
 </style>

@@ -106,10 +106,19 @@ const openBook = (localId?: number) => {
       <div v-for="(book, index) in books" :key="index" class="book-card">
         <div class="card-inner">
           <div class="cover-area">
-            <img v-if="!isColorString(book.coverSrc)" :src="book.coverSrc" class="book-cover" alt="封面" />
-            <div v-else class="book-cover color-cover" :style="{ backgroundColor: book.coverSrc }">
-              <span class="cover-char">{{ book.title[0] }}</span>
-            </div>
+            <img 
+              v-if="!isColorString(book.coverSrc)" 
+              :src="book.coverSrc" 
+              class="book-cover" 
+              alt="封面" 
+            />
+            
+            <img 
+              v-else 
+              src="/default-cover.svg" 
+              class="book-cover default-svg" 
+              alt="默认封面" 
+            />
             
             <div class="hover-actions">
               <button v-if="book.isDownloaded" class="btn-main read" @click="openBook(book.localId)">

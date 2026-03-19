@@ -6,6 +6,7 @@ import { useReader } from '@/composables/useReader'
 import { useUserStore } from '@/stores/user'
 // 组件引入
 import ReadingStats from '@/components/Reader/ReadingStats.vue' // ✅ 引入新组件
+import { usePdfCore } from '@/composables/usePdfCore'
 import SidebarIcons from '@/components/Reader/SidebarIcons.vue'
 import SidebarToc from '@/components/Reader/SidebarToc.vue'
 import Bookshelf from '@/components/Bookshelf/Bookshelf.vue' 
@@ -17,6 +18,7 @@ import UserProfile from '@/components/User/UserProfile.vue'
 import { askAiAssistant } from '@/api/ai' 
 import type { SidebarBook } from '@/composables/types'
 import { useBookshelf } from '@/composables/useBookshelf'
+import { useReaderProgress } from '@/composables/useReaderProgress'
 
 // 新增：获取 TxtViewer 实例，为了调用它的 jumpTo 方法
 const txtViewerRef = ref<any>(null)
@@ -65,14 +67,72 @@ const handleTocSelect = (href: string) => {
   }
 }
 
+// 1. 引入刚才写好的 Hook（你应该已经引入了）
+// const txtCore = useTxtCore()
+// const pdfCore = usePdfCore() (注意：你现在的代码里 PDF 和 TXT 的逻辑可能在子组件里，
+// 如果在子组件里，我们就需要通过 ref 调用子组件的方法)
+
+// 2. 创建一个统一的搜索处理函数
+const handleGlobalSearch = async (q: string) => {
+  // 1. 统一重置状态
+  reader.searchResults.value = []
+  
+  // 2. 如果输入为空，清空并返回
+  if (!q || q.trim() === '') {
+    reader.isSearching.value = false
+    return
+  }
+
+  // 3. 记录当前搜索词，用于后续匹配检查
+  reader.isSearching.value = true
+
+  try {
+    if (currentBookFormat.value === 'epub') {
+      await reader.doSearch(q)
+    } else if (currentBookFormat.value === 'txt') {
+      // 🌟 安全检查：确保 ref 存在
+      if (txtViewerRef.value) {
+        const results = txtViewerRef.value.doSearch(q) || []
+        reader.searchResults.value = results
+      }
+    } else if (currentBookFormat.value === 'pdf') {
+      // 🌟 安全检查：确保 PDF 组件还在页面上
+      if (pdfViewerRef.value) {
+        await pdfViewerRef.value.doSearch(q, (newMatches: any[]) => {
+          // 🌟 二次安全检查：如果此时用户已经切换了模式，不再更新结果
+          if (viewMode.value === 'reader' && currentBookFormat.value === 'pdf') {
+            reader.searchResults.value.push(...newMatches)
+          }
+        })
+      }
+    }
+  } catch (err) {
+    console.error('搜索流程中断:', err)
+  } finally {
+    reader.isSearching.value = false
+  }
+}
+
 // --- 路由与状态 ---
 const route = useRoute()
 const router = useRouter()
 const reader = useReader()
-const userStore = useUserStore()
 const bookId = computed(() => Number(route.params.id)) // 确保它是一个响应式 computed 或 ref
+// 🌟 1. bookId 已经是 computed 了，直接用
+const bookRef = ref(null)        // PDF 不需要 epub book
+const locationsReady = ref(true) // PDF 直接 true
+
+// 🌟 2. 创建统一进度系统
+const readerProgress = useReaderProgress(
+  bookId,
+  bookRef,
+  locationsReady
+)
+const userStore = useUserStore()
 //const bookId = Number(route.params.id)
 const currentUserId = computed(() => userStore.userInfo?.id || 0)
+// 🌟 正式定义 pdfCore，这样下面的 loadBookFromRoute 才能找到它
+const pdfCore = usePdfCore()
 
 // ✅【新增】用于记录当前正在阅读的书籍格式，默认兜底为 epub 保证旧书能看
 const currentBookFormat = ref<'epub' | 'pdf' | 'txt'>('epub')
@@ -168,52 +228,52 @@ const handleOpenStats = () => {
 }
 
 // --- 核心逻辑：根据 ID 加载书籍 ---
-// --- 核心逻辑：根据 ID 加载书籍 ---
 const loadBookFromRoute = async () => {
   const bookId = Number(route.params.id)
-  
   if (!bookId) {
     viewMode.value = 'shelf'
-    loadBooksList()
     return
   }
 
-  viewMode.value = 'reader' 
+  // 🌟 1. 先清空旧的状态，防止组件残留
+  currentBookFormat.value = '' as any 
+  currentBookData.value = null
   
-  if (booksList.value.length === 0) {
-    await loadBooksList()
-  }
-
-  await nextTick() 
+  await nextTick() // 给 Vue 一个喘息的机会去销毁旧组件
 
   try {
     const book = await db.books.get(bookId)
     if (book && book.data) {
       const arrayBuffer = await book.data.arrayBuffer()
-      
-      // ✅【修改核心】：读取书籍的格式、标题并保存
-      currentBookFormat.value = book.format || 'epub' // 如果没有 format 字段，默认当 epub 处理
-      currentBookData.value = arrayBuffer
-      currentBookTitle.value = book.title
-      
-      // ✅【修改核心】：根据不同格式调用不同的初始化逻辑
-      if (currentBookFormat.value === 'epub') {
-        // 原本的 epub 初始化逻辑
-        await reader.init('viewer', bookId, book.cloudId, arrayBuffer)
-      } else if (currentBookFormat.value === 'txt') {
-        // TODO: 这里以后会调用 useTxtCore 的初始化
-        console.log('准备初始化 TXT 引擎...')
-      } else if (currentBookFormat.value === 'pdf') {
-        // TODO: 这里以后会调用 usePdfCore 的初始化
-        console.log('准备初始化 PDF 引擎...')
+
+      // ✅ 核心逻辑：如果它是 PDF 且没有封面，则生成
+    if (book.format === 'pdf' && !book.cover) {
+      console.log('🖼️ 准备生成封面...')
+      // 注意：这里使用刚才导出的 pdfCore
+      const coverBlob = await pdfCore.generatePdfCover(arrayBuffer, 200)
+      if (coverBlob) {
+        // 更新数据库
+        await db.books.update(bookId, { cover: coverBlob })
+        console.log('✅ 封面已存入数据库')
+        // 🌟 刷新书架列表，让封面立刻生效
+        loadBooksList()
       }
+    }
       
-    } else {
-      router.replace('/') 
+      // 🌟 2. 严格控制赋值顺序
+      currentBookTitle.value = book.title
+      currentBookData.value = arrayBuffer
+      
+      // 最后再改变格式，触发组件挂载
+      currentBookFormat.value = book.format || 'epub'
+      viewMode.value = 'reader'
+
+      if (currentBookFormat.value === 'epub') {
+        await reader.init('viewer', bookId, book.cloudId, arrayBuffer)
+      }
     }
   } catch (e) {
     console.error('加载书籍失败', e)
-    router.replace('/')
   }
 }
 
@@ -249,7 +309,14 @@ const backToShelf = () => {
 
 // 关闭书籍 (EpubViewer 的关闭事件)
 const handleCloseBook = () => {
+  // 1. 重置 reader 状态（这会清空搜索结果和 loading 状态）
   reader.reset()
+  
+  // 2. 🌟 强制将 format 设为空，防止 Vue 在路由还没跳转完时尝试渲染
+  currentBookFormat.value = '' as any 
+  currentBookData.value = null
+  
+  // 3. 跳转回书架
   router.push('/')
 }
 
@@ -401,7 +468,7 @@ onBeforeUnmount(() => {
       @select="handleTocSelect"
       @removeAnnotation="handleRemoveAnnotation"
       @updateAnnotation="handleUpdateAnnotation"
-      @search="reader.doSearch"
+      @search="handleGlobalSearch"
 
       :tts="reader.tts"                         
       @start-speaking="reader.startSpeaking"    
@@ -461,6 +528,7 @@ onBeforeUnmount(() => {
           :fontWeight="reader.fontWeight.value"
           :theme="reader.theme.value"        
           :viewMode="reader.viewMode.value"  
+          :reader="readerProgress" 
           @close="handleCloseBook"
           @update-toc="t => txtToc = t"       
           
@@ -474,11 +542,10 @@ onBeforeUnmount(() => {
           :book-id="bookId"                   
           :bookData="currentBookData"
           :title="currentBookTitle"
+          :reader="readerProgress"  
           @close="handleCloseBook"
           @update-toc="t => pdfToc = t"  
-          
           @update-annotations="list => pdfAnnotations = list" 
-          
           @ai-action="handleAiAction"
         />
         

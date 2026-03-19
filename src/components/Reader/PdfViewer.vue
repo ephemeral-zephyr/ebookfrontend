@@ -1,71 +1,110 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick, watch } from 'vue' // 👈 确保引入了 watch
+import { ref, onMounted, nextTick, watch, toRef } from 'vue'
 import { debounce } from 'lodash-es'
-import { db } from '@/db'
 import { usePdfCore } from '@/composables/usePdfCore'
-// 🌟 必须引入官方 CSS，否则文字层的字会全乱掉！
+import { usePdfAnnotations } from '@/composables/usePdfAnnotations'
+import type { useReaderProgress } from '@/composables/useReaderProgress'
 import 'pdfjs-dist/web/pdf_viewer.css'
 
-import SelectMenu from '@/components/Reader/SelectionMenu.vue' // ✅ 引入共用菜单
-import { usePdfAnnotations } from '@/composables/usePdfAnnotations' // ✅ 引入新大脑
-import { toRef } from 'vue'
-
+// =============================
+// 1. Props（新增 reader）
+// =============================
 const props = defineProps<{
-  bookId?: number
+  bookId: number
   bookData: ArrayBuffer | null | undefined
   title?: string
+  reader: ReturnType<typeof useReaderProgress> // 🌟 核心：接入統一進度系統
 }>()
 
-// ✅ 1. 从 usePdfCore 中多解构出一个 extractOutline
-const { isLoading, numPages, initPdf, renderPage, extractOutline } = usePdfCore()
-// 在 emit 声明下面加上：
-const emit = defineEmits(['close', 'update-toc', 'ai-action', 'update-annotations'])
+// =============================
+// 2. Emit
+// =============================
+const emit = defineEmits([
+  'close', 
+  'update-toc', 
+  'ai-action', 
+  'update-annotations'
+])
 
-const bookIdRef = toRef(props, 'bookId')
-// 找到这行，把缺失的 5 个方法补上去
+// =============================
+// 3. PDF 核心
+// =============================
 const { 
-  annotationsList, menuState, handleSelection, applyHighlight, handleAiAction, handleCopy,
-  loadAnnotations, restorePageAnnotations,
-  handleMarkClick, removeAnnotation, updateAnnotation, deleteAnnotation, editNote // 👈 补上这行
+  isLoading, 
+  numPages, 
+  initPdf, 
+  renderPage, 
+  extractOutline, 
+  doSearch 
+} = usePdfCore()
+
+// =============================
+// 4. 批註系統
+// =============================
+const bookIdRef = toRef(props, 'bookId')
+
+const { 
+  annotationsList, 
+  menuState, 
+  handleSelection, 
+  applyHighlight, 
+  handleAiAction, 
+  handleCopy,
+  loadAnnotations, 
+  restorePageAnnotations,
+  handleMarkClick, 
+  removeAnnotation, 
+  updateAnnotation, 
+  deleteAnnotation, 
+  editNote 
 } = usePdfAnnotations(bookIdRef, emit)
-// 🌟 新增管道：实时把 PDF 笔记列表发送给父组件大管家
+
+// =============================
+// 5. UI 狀態
+// =============================
+const scrollContainer = ref<HTMLElement | null>(null)
+const currentPage = ref(1)
+const renderedPages = ref(new Set<number>())
+const renderingPages = new Set<number>()
+
+// =============================
+// 6. 🌟 統一進度上報（只走一條鏈路）
+// =============================
+const reportProgress = debounce((page: number) => {
+  if (!numPages.value) return
+  
+  const ratio = page / numPages.value
+  const cfi = `page-${page}`
+
+  // 🌟 唯一入口：交給 reader（本地 + 雲端）
+  props.reader.updateManualProgress(ratio, cfi)
+}, 500)
+
+// =============================
+// 7. 頁碼監聽
+// =============================
+watch(currentPage, (newVal) => {
+  if (numPages.value > 0) {
+    reportProgress(newVal)
+  }
+})
+
+// 批註同步
 watch(annotationsList, (newList) => {
   emit('update-annotations', newList)
 }, { deep: true })
 
-const scrollContainer = ref<HTMLElement | null>(null)
-const currentPage = ref(1)
-
-// ✅ 记录已经渲染过的页码，避免重复渲染
-const renderedPages = ref(new Set<number>())
-// ✅ 正在渲染中的页码，防止多次触发同一页的渲染任务
-const renderingPages = new Set<number>()
-
-// 进度保存逻辑保持不变
-const savePdfProgress = debounce(async (page: number) => {
-  if (!props.bookId) return
-  await db.progress.put({
-    bookId: props.bookId,
-    cfi: `pdf-page-${page}`,
-    percentage: page / numPages.value,
-    updatedAt: Date.now()
-  })
-}, 500)
-
-// ✅ 核心优化：懒加载观察者
+// =============================
+// 8. 懶加載渲染
+// =============================
 const initLazyObserver = () => {
   const observer = new IntersectionObserver((entries) => {
     entries.forEach(async (entry) => {
       const pageNo = parseInt(entry.target.getAttribute('data-page') || '1')
       
       if (entry.isIntersecting) {
-        // 1. 更新当前页码和进度
         currentPage.value = pageNo
-        savePdfProgress(pageNo)
 
-        // 2. 如果该页还没渲染，且不在渲染中，则启动渲染
-        // 找到 initLazyObserver 里的这一段，改成这样：
-        // 2. 如果该页还没渲染，则启动渲染
         if (!renderedPages.value.has(pageNo) && !renderingPages.has(pageNo)) {
           renderingPages.add(pageNo)
           
@@ -74,68 +113,79 @@ const initLazyObserver = () => {
           
           if (canvas && textLayer) {
             await renderPage(pageNo, canvas, textLayer)
-            renderedPages.value.add(pageNo) 
-            
-            // 🌟🌟🌟 新增：页面渲染完成后，立刻把这一页的颜色画回去！
-            // 给一点点延迟，确保 DOM 真的挂载完毕
-            setTimeout(() => restorePageAnnotations(pageNo), 50) 
+            renderedPages.value.add(pageNo)
+            setTimeout(() => restorePageAnnotations(pageNo), 50)
           }
+
           renderingPages.delete(pageNo)
         }
       }
     })
   }, {
     root: scrollContainer.value,
-    threshold: 0.1, // 只要露出一部分就开始加载
-    rootMargin: '200px 0px' // ✅ 提前 200 像素开始预加载，提升用户翻页顺滑度
+    threshold: 0.1,
+    rootMargin: '200px 0px'
   })
 
   document.querySelectorAll('.page-item').forEach(el => observer.observe(el))
 }
 
-// ✅ 3. 新增跳转方法并暴露给外部
-const jumpToPage = (href: string) => {
-  const pageNo = parseInt(href.replace('page-', ''))
+// =============================
+// 9. 跳轉
+// =============================
+const jumpToPage = (cfi: string) => {
+  const pageNo = parseInt(cfi.replace('pdf-page-', '').replace('page-', ''))
   if (isNaN(pageNo)) return
+  
   const targetEl = document.querySelector(`[data-page="${pageNo}"]`)
   if (targetEl) {
     targetEl.scrollIntoView({ behavior: 'smooth' })
   }
 }
-// 找到 defineExpose 那里，改成这样：
-defineExpose({ jumpToPage, removeAnnotation, updateAnnotation })
 
+// 對外暴露
+defineExpose({ 
+  jumpToPage, 
+  removeAnnotation, 
+  updateAnnotation, 
+  doSearch 
+})
+
+// =============================
+// 10. 初始化流程（🔥 關鍵）
+// =============================
 onMounted(async () => {
-  if (props.bookData) {
-    try {
+  if (!props.bookData) return
 
-      await loadAnnotations() // 👈 1. 先把整本书的笔记数据拉到内存里备用
-      await initPdf(props.bookData)
-      
-      // ✅ 2. 【核心】提取目录并发送给父组件
-      const toc = await extractOutline()
-      console.log('PDF 目录提取成功:', toc)
-      emit('update-toc', toc || []) // 哪怕没有目录，也要发个空数组，让“加载中”消失
-      
-      await nextTick()
-      
-      // 3. 恢复进度
-      const record = await db.progress.get(props.bookId!)
-      if (record && record.cfi.startsWith('pdf-page-')) {
-        const targetPage = parseInt(record.cfi.replace('pdf-page-', ''))
-        const targetEl = document.querySelector(`[data-page="${targetPage}"]`)
-        if (targetEl) targetEl.scrollIntoView()
-      }
+  try {
+    // A. 載入批註
+    await loadAnnotations()
 
-      // 4. 启动观察者
-      initLazyObserver()
-    } catch (e) {
-      console.error('PDF 初始化流程失败', e)
-      emit('update-toc', []) // 报错也停止加载状态
+    // B. 初始化 PDF
+    await initPdf(props.bookData)
+
+    // C. 提取目錄
+    const toc = await extractOutline()
+    emit('update-toc', toc || [])
+
+    await nextTick()
+
+    // 🌟 D. 從「統一進度系統」恢復（含雲端）
+    const cfi = await props.reader.loadProgress()
+    if (cfi) {
+      jumpToPage(cfi)
     }
+
+    // E. 啟動懶加載
+    initLazyObserver()
+
+  } catch (e) {
+    console.error('PDF 初始化流程失敗', e)
+    emit('update-toc', [])
   }
 })
 </script>
+
 
 <template>
   <div class="main-content pdf-viewer-root">
