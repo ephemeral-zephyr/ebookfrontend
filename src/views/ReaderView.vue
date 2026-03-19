@@ -28,6 +28,10 @@ const txtToc = ref<any[]>([])
 const pdfViewerRef = ref<any>(null) // 获取 PDF 组件实例
 const pdfToc = ref<any[]>([])      // 存储 PDF 目录
 
+// ✅ 1. 新增：存 TXT 传上来的笔记数据
+const txtAnnotations = ref<any[]>([])
+const pdfAnnotations = ref<any[]>([])
+
 // 2. 【修改】更新智能目录计算属性（加上 pdf 的判断）
 const currentToc = computed(() => {
   if (currentBookFormat.value === 'epub') return reader.toc.value
@@ -36,14 +40,27 @@ const currentToc = computed(() => {
   return []
 })
 
+// ✅ 2. 核心大一统：智能判断当前侧边栏该显示谁的笔记
+const currentAnnotations = computed(() => {
+  if (currentBookFormat.value === 'epub') return reader.annotations.value
+  if (currentBookFormat.value === 'txt') return txtAnnotations.value 
+  if (currentBookFormat.value === 'pdf') return pdfAnnotations.value
+  return [] 
+})
+
 // 3. 【修改】更新跳转逻辑
+// --- 🌟 升级：侧边栏点击跳转分流 ---
 const handleTocSelect = (href: string) => {
   if (currentBookFormat.value === 'epub') {
     reader.goTo(href) 
   } else if (currentBookFormat.value === 'txt') {
-    txtViewerRef.value?.jumpTo(href)
+    // ✅ 智能判断：如果是 txt-loc 开头，说明点的是笔记；否则点的是目录
+    if (href.startsWith('txt-loc:')) {
+      txtViewerRef.value?.jumpToCfi(href)
+    } else {
+      txtViewerRef.value?.jumpTo(href)
+    }
   } else if (currentBookFormat.value === 'pdf') {
-    // ✅ 新增：调用 PDF 组件的跳转方法
     pdfViewerRef.value?.jumpToPage(href) 
   }
 }
@@ -70,23 +87,42 @@ const aiResult = ref('')
 const aiSourceText = ref('') // 记录选中的原文
 
 // --- 🌟 处理从 EpubViewer 传上来的 AI 动作 ---
-const handleAiAction = async (action: string) => {
-  // 1. 获取选中的文本，并关闭划线菜单 (注意：这里用的是 reader.menuState)
-  const text = reader.menuState.value.text
-  reader.menuState.value.visible = false 
-  
-  // 2. 清除 iframe 内原生的蓝色高亮选中状态
-  const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement
-  iframe?.contentWindow?.getSelection()?.removeAllRanges()
+// --- 🌟 升级：处理跨格式的 AI 动作 ---
+const handleAiAction = async (payload: any) => {
+  let text = ''
+  let action = ''
 
-  // 3. 打开侧边栏，显示 Loading
+  // 1. 智能提取文本和动作 (抹平 EPUB 和 TXT 的差异)
+  if (typeof payload === 'string') {
+    // EPUB 传上来的只是 action 字符串
+    action = payload
+    if (currentBookFormat.value === 'epub') {
+      text = reader.menuState.value.text
+      reader.menuState.value.visible = false 
+      
+      const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement
+      iframe?.contentWindow?.getSelection()?.removeAllRanges()
+    }
+  } else {
+    // TXT 传上来的是对象 { action: 'explain', text: 'xxx' }
+    action = payload.action
+    text = payload.text || ''
+    
+    if (currentBookFormat.value === 'txt') {
+      window.getSelection()?.removeAllRanges()
+    }
+  }
+
+  if (!text) return
+
+  // 2. 打开侧边栏，显示 Loading
   aiSourceText.value = text
   showAiPanel.value = true
   isAiLoading.value = true
   aiResult.value = ''
 
   try {
-    // 4. 调用后端 AI 接口
+    // 3. 调用后端 AI 接口
     const res = await askAiAssistant(text, action)
     aiResult.value = (res as any).data || '未获取到内容'
   } catch (error) {
@@ -277,6 +313,27 @@ const stopResize = () => {
 
 const activeTab = ref('toc')
 
+// 处理侧边栏的删除分流
+const handleRemoveAnnotation = (id: string) => {
+  if (currentBookFormat.value === 'epub') {
+    reader.removeAnnotation(id)
+  } else if (currentBookFormat.value === 'txt') {
+    txtViewerRef.value?.removeAnnotation(id)
+  } else if (currentBookFormat.value === 'pdf') {
+    pdfViewerRef.value?.removeAnnotation(id) // 👈 确保这行存在
+  }
+}
+
+// 处理侧边栏的更新分流
+const handleUpdateAnnotation = (id: string, payload: any) => {
+  if (currentBookFormat.value === 'epub') {
+    reader.updateAnnotation(id, payload)
+  } else if (currentBookFormat.value === 'txt') {
+    txtViewerRef.value?.updateAnnotation(id, payload)
+  } else if (currentBookFormat.value === 'pdf') {
+    pdfViewerRef.value?.updateAnnotation(id, payload) // 👈 确保这行存在
+  }
+}
 
 onMounted(() => {
   window.addEventListener('resize', reader.resize)
@@ -325,7 +382,8 @@ onBeforeUnmount(() => {
       :fontWeight="reader.fontWeight.value"
       :viewMode="reader.viewMode.value"
       
-      :annotations="reader.annotations.value"
+      :annotations="currentAnnotations"
+      
       :searchResults="reader.searchResults.value"
       :isSearching="reader.isSearching.value"
       
@@ -339,9 +397,10 @@ onBeforeUnmount(() => {
       @update:viewMode="reader.viewMode.value = $event"
       @update:fontFamily="reader.fontFamily.value = $event"
       
+      
       @select="handleTocSelect"
-      @removeAnnotation="reader.removeAnnotation"
-      @updateAnnotation="reader.updateAnnotation"
+      @removeAnnotation="handleRemoveAnnotation"
+      @updateAnnotation="handleUpdateAnnotation"
       @search="reader.doSearch"
 
       :tts="reader.tts"                         
@@ -393,7 +452,8 @@ onBeforeUnmount(() => {
         <TxtViewer 
           v-else-if="viewMode === 'reader' && currentBookFormat === 'txt'"
           ref="txtViewerRef"
-          :book-id="bookId"                   :bookData="currentBookData"
+          :book-id="bookId"                   
+          :bookData="currentBookData"
           :title="currentBookTitle"
           :fontSize="reader.fontSize.value"
           :lineHeight="reader.lineHeight.value"
@@ -403,15 +463,24 @@ onBeforeUnmount(() => {
           :viewMode="reader.viewMode.value"  
           @close="handleCloseBook"
           @update-toc="t => txtToc = t"       
+          
+          @update-annotations="list => txtAnnotations = list" 
+          @ai-action="handleAiAction"
         />
 
         <PdfViewer 
-          v-else-if="currentBookFormat === 'pdf'"
-          ref="pdfViewerRef"                 :book-id="bookId"
+          v-else-if="viewMode === 'reader' && currentBookFormat === 'pdf'"
+          ref="pdfViewerRef"
+          :book-id="bookId"                   
           :bookData="currentBookData"
           :title="currentBookTitle"
           @close="handleCloseBook"
-          @update-toc="t => pdfToc = t"      />
+          @update-toc="t => pdfToc = t"  
+          
+          @update-annotations="list => pdfAnnotations = list" 
+          
+          @ai-action="handleAiAction"
+        />
         
       </template>
 

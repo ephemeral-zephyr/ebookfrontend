@@ -99,3 +99,13 @@ export interface IReaderCore {
   jumpTo: (href: string | number) => void; // 跳转到指定位置
   destroy: () => void;         // 销毁实例，释放内存
 }
+
+// 1. 新增 TXT 专属的标记接口
+export interface TxtAnnotation {
+  id: string
+  paragraphId: string // 划线所在的段落 ID (如 txt-p-15)
+  startOffset: number // 划线起点在段落中的字符索引
+  endOffset: number   // 划线终点在段落中的字符索引
+  text: string        // 划线的纯文本内容
+  color: string       // 高亮颜色
+}

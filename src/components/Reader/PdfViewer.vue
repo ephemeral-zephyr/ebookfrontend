@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, onMounted, nextTick, watch } from 'vue' // 👈 确保引入了 watch
 import { debounce } from 'lodash-es'
 import { db } from '@/db'
 import { usePdfCore } from '@/composables/usePdfCore'
+// 🌟 必须引入官方 CSS，否则文字层的字会全乱掉！
+import 'pdfjs-dist/web/pdf_viewer.css'
+
+import SelectMenu from '@/components/Reader/SelectionMenu.vue' // ✅ 引入共用菜单
+import { usePdfAnnotations } from '@/composables/usePdfAnnotations' // ✅ 引入新大脑
+import { toRef } from 'vue'
 
 const props = defineProps<{
   bookId?: number
@@ -12,9 +18,20 @@ const props = defineProps<{
 
 // ✅ 1. 从 usePdfCore 中多解构出一个 extractOutline
 const { isLoading, numPages, initPdf, renderPage, extractOutline } = usePdfCore()
+// 在 emit 声明下面加上：
+const emit = defineEmits(['close', 'update-toc', 'ai-action', 'update-annotations'])
 
-// ✅ 2. 增加 update-toc 事件声明
-const emit = defineEmits(['close', 'update-toc'])
+const bookIdRef = toRef(props, 'bookId')
+// 找到这行，把缺失的 5 个方法补上去
+const { 
+  annotationsList, menuState, handleSelection, applyHighlight, handleAiAction, handleCopy,
+  loadAnnotations, restorePageAnnotations,
+  handleMarkClick, removeAnnotation, updateAnnotation, deleteAnnotation, editNote // 👈 补上这行
+} = usePdfAnnotations(bookIdRef, emit)
+// 🌟 新增管道：实时把 PDF 笔记列表发送给父组件大管家
+watch(annotationsList, (newList) => {
+  emit('update-annotations', newList)
+}, { deep: true })
 
 const scrollContainer = ref<HTMLElement | null>(null)
 const currentPage = ref(1)
@@ -47,13 +64,21 @@ const initLazyObserver = () => {
         savePdfProgress(pageNo)
 
         // 2. 如果该页还没渲染，且不在渲染中，则启动渲染
+        // 找到 initLazyObserver 里的这一段，改成这样：
+        // 2. 如果该页还没渲染，则启动渲染
         if (!renderedPages.value.has(pageNo) && !renderingPages.has(pageNo)) {
           renderingPages.add(pageNo)
           
           const canvas = document.getElementById(`pdf-canvas-${pageNo}`) as HTMLCanvasElement
-          if (canvas) {
-            await renderPage(pageNo, canvas)
-            renderedPages.value.add(pageNo) // 标记为已完成
+          const textLayer = document.getElementById(`pdf-text-${pageNo}`) as HTMLDivElement
+          
+          if (canvas && textLayer) {
+            await renderPage(pageNo, canvas, textLayer)
+            renderedPages.value.add(pageNo) 
+            
+            // 🌟🌟🌟 新增：页面渲染完成后，立刻把这一页的颜色画回去！
+            // 给一点点延迟，确保 DOM 真的挂载完毕
+            setTimeout(() => restorePageAnnotations(pageNo), 50) 
           }
           renderingPages.delete(pageNo)
         }
@@ -77,12 +102,14 @@ const jumpToPage = (href: string) => {
     targetEl.scrollIntoView({ behavior: 'smooth' })
   }
 }
-defineExpose({ jumpToPage })
+// 找到 defineExpose 那里，改成这样：
+defineExpose({ jumpToPage, removeAnnotation, updateAnnotation })
 
 onMounted(async () => {
   if (props.bookData) {
     try {
-      // 1. 初始化 PDF
+
+      await loadAnnotations() // 👈 1. 先把整本书的笔记数据拉到内存里备用
       await initPdf(props.bookData)
       
       // ✅ 2. 【核心】提取目录并发送给父组件
@@ -120,7 +147,12 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="reader-wrapper pdf-scroll-container" ref="scrollContainer">
+    <div 
+      class="reader-wrapper pdf-scroll-container" 
+      ref="scrollContainer"
+      @mouseup="handleSelection"
+      @touchend="handleSelection"
+      @click="handleMarkClick"     >
       
       <transition name="fade">
         <div v-if="isLoading" class="pdf-loading-skeleton">
@@ -142,18 +174,20 @@ onMounted(async () => {
         >
           <canvas :id="`pdf-canvas-${pageNo}`" v-show="renderedPages.has(pageNo)"></canvas>
           
-          <div v-if="!renderedPages.has(pageNo)" class="page-placeholder">
-             <div class="page-loader">
-               <span class="spinner"></span>
-               正在加载第 {{ pageNo }} 页
-             </div>
+          <div class="interactive-layer" v-show="renderedPages.has(pageNo)">
+            <div :id="`pdf-text-${pageNo}`" class="textLayer"></div>
           </div>
+          
+          <div v-if="!renderedPages.has(pageNo)" class="page-placeholder">...</div>
         </div>
       </div>
 
     </div>
 
-    <div class="main-footer pdf-footer">
+    <div 
+      class="main-footer pdf-footer"
+      :style="{ '--progress-width': numPages > 0 ? ((currentPage / numPages) * 100) + '%' : '0%' }"
+    >
       <div class="footer-left">
         <span class="current-page">{{ currentPage }}</span>
         <span class="separator">/</span>
@@ -168,12 +202,23 @@ onMounted(async () => {
       </div>
     </div>
 
+    <SelectMenu
+      :visible="menuState.visible"
+      :x="menuState.x"
+      :y="menuState.y"
+      :mode="menuState.mode"
+      @close="menuState.visible = false"
+      @select-color="applyHighlight"
+      @copy="handleCopy"
+      @ai-action="handleAiAction"
+      @delete="deleteAnnotation"   @edit-note="editNote"        />
+
   </div>
 </template>
 
 <style scoped>
 /* ============================================================
-   🌟 全局视觉重构：接入变量，适配扁平/夜间模式
+   🌟 全局视觉重构：接入 AntD 风格变量，适配扁平/夜间模式
    ============================================================ */
 
 .pdf-viewer-root {
@@ -181,7 +226,7 @@ onMounted(async () => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  /* ✅ 关键：使用全局应用背景色 */
+  /* ✅ 关键：使用全局应用背景色 (让背景和书架、设置保持一致) */
   background: var(--app-bg, #f5f5f5);
   overflow: hidden;
   transition: background 0.3s ease;
@@ -206,7 +251,6 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--border-color, transparent);
 }
 
 .book-title {
@@ -247,6 +291,71 @@ onMounted(async () => {
   /* ✅ 次要文字颜色 */
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums; /* 保证数字宽度一致 */
+}
+/* --- ✅ PDF 页脚重构 --- */
+.pdf-footer {
+  flex: 0 0 32px; 
+  height: 32px;
+  background: var(--surface-bg, #ffffff);
+  border-top: 1px solid var(--border-color, rgba(0,0,0,0.06));
+  
+  /* 🌟 核心排版：把左右两个盒子推向两端 */
+  display: flex;
+  justify-content: space-between; 
+  align-items: center;
+  
+  padding: 0 24px; /* 左右留出一点呼吸空间 */
+  font-size: 12px; 
+  color: var(--text-secondary, #999);
+  position: relative; /* 为真实的进度条划线做准备 */
+  z-index: 10;
+}
+
+/* 🌟 赠品：极其精致的顶部进度线条 */
+.pdf-footer::before {
+  content: '';
+  position: absolute;
+  top: -1px; /* 盖在边框上 */
+  left: 0;
+  height: 2px;
+  background: var(--active-text, #1677ff);
+  /* 利用 CSS 变量动态控制宽度，稍后我们在 HTML 里绑给它 */
+  width: var(--progress-width, 0%);
+  transition: width 0.3s ease-out;
+}
+
+.footer-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.footer-left .current-page {
+  color: var(--active-text, #1677ff);
+  font-weight: 600;
+}
+
+.footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.percentage-label {
+  opacity: 0.7;
+  letter-spacing: 1px;
+}
+
+.percentage-value {
+  font-variant-numeric: tabular-nums; /* 保证数字变动时宽度不变，防止抖动 */
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* 夜间模式适配 */
+[data-theme='dark'] .pdf-footer {
+  background: var(--surface-bg);
+  box-shadow: 0 -2px 10px rgba(0,0,0,0.2);
 }
 
 .current-page {
@@ -302,6 +411,42 @@ canvas {
   max-width: 100%;
   height: auto !important;
   display: block; /* 清除 Canvas 底部的微小间隙 */
+}
+
+/* --- ✅ 🌟 视觉魔法的核心：淡入淡出动画 --- */
+.interactive-layer {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 2;
+  /* 🌟 当这一页渲染完成时，应用淡入动画 */
+  animation: fadeInPage 0.3s ease-out;
+}
+
+@keyframes fadeInPage {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- ✅ 🌟 文字与高亮细节修饰 --- */
+.textLayer {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  overflow: hidden;
+  line-height: 1;
+  /* ✅ 让文字本身透明，保留选中蓝色背景 */
+  color: transparent !important;
+}
+
+/* 让选中状态更好看 */
+::selection { background: rgba(22, 119, 255, 0.3); }
+
+/* ✅ 给 PDF.js 碎纸片 span 加上精致的荧光笔细节 (这一步非常重要) */
+:deep(.pdf-highlight-mark) {
+  border-radius: 2px;
+  /* 🌟 去掉背景色后的 !important，让 JS 的 inline style 能生效 */
+  /* 同时保留 color-mix 让颜色带有高级的透明感 */
+  background-color: color-mix(in srgb, var(--anno-color) 85%, transparent) !important;
+  transition: background-color 0.2s;
 }
 
 /* --- ✅ 占位和 Loading 视觉升级 --- */
@@ -371,54 +516,4 @@ canvas {
 /* 简单的淡入淡出动画 */
 .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
-
-/* --- ✅ PDF 页脚重构 --- */
-.pdf-footer {
-  flex: 0 0 32px; /* 固定高度，不占用过多空间 */
-  height: 32px;
-  background: var(--surface-bg, #ffffff);
-  border-top: 1px solid var(--border-color, rgba(0,0,0,0.06));
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 20px;
-  font-size: 11px; /* 字体稍微小一点，显得更精致 */
-  color: var(--text-secondary, #999);
-  transition: all 0.3s ease;
-  z-index: 10;
-}
-
-.footer-left {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.footer-left .current-page {
-  color: var(--active-text, #1677ff);
-  font-weight: 600;
-}
-
-.footer-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.percentage-label {
-  opacity: 0.6;
-  letter-spacing: 0.5px;
-}
-
-.percentage-value {
-  font-variant-numeric: tabular-nums; /* 防止数字跳动 */
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
-/* 适配夜间模式的微调 */
-[data-theme='dark'] .pdf-footer {
-  background: var(--surface-bg);
-  box-shadow: 0 -2px 10px rgba(0,0,0,0.2);
-}
 </style>
