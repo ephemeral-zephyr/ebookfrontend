@@ -2,7 +2,15 @@
 import { ref, type Ref } from 'vue'
 import { db } from '@/db'
 
-export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
+// ✅ 1. 引入云端同步所需依赖
+import { useUserStore } from '@/stores/user'
+import { getAnnotationsFromCloud, saveAnnotationToCloud, deleteAnnotationFromCloud } from '@/api/reader'
+
+// ✅ 2. 将参数从 bookId 改为 currentBook，以便获取 cloudId
+export function useTxtAnnotations(bookId: Ref<number | undefined>, cloudId: Ref<string | number | undefined>, emit: any) {
+  
+  const userStore = useUserStore() // 获取当前用户状态
+
   const menuState = ref({
     visible: false,
     x: 0,
@@ -38,7 +46,13 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
         }
         parent.removeChild(mark)
       })
-      console.log('✅ TXT 笔记已删除:', id)
+      console.log('✅ TXT 笔记本地已删除:', id)
+
+      // ✅ 3. 删除云端笔记
+      if (userStore.token) {
+        deleteAnnotationFromCloud(id).catch(e => console.error('TXT云端删除失败', e))
+      }
+
     } catch (e) {
       console.error('❌ 删除笔记失败:', e)
     }
@@ -51,8 +65,10 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
       await db.annotations.update(id, payload)
       
       const idx = annotationsList.value.findIndex(n => n.id === id)
+      let updatedNote = null
       if (idx !== -1) {
         annotationsList.value[idx] = { ...annotationsList.value[idx], ...payload }
+        updatedNote = annotationsList.value[idx]
       }
 
       // 如果改了颜色，同步更新 DOM
@@ -62,6 +78,16 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
           (mark as HTMLElement).style.backgroundColor = payload.color
         })
       }
+
+      // ✅ 4. 更新云端笔记
+      if (userStore.token && cloudId.value && updatedNote) {
+        const noteCloudDB = {
+          ...updatedNote,
+          bookId: cloudId.value // 使用云端ID
+        }
+        saveAnnotationToCloud(noteCloudDB).catch(e => console.error('TXT云端更新失败', e))
+      }
+
     } catch (e) {
       console.error('❌ 更新笔记失败:', e)
     }
@@ -71,15 +97,13 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
   // 🌟 弹出菜单专属包装方法 (内部调用核心逻辑)
   // ==========================================
   
-  // 菜单触发删除
   const deleteAnnotation = async () => {
     if (menuState.value.currentId) {
-      await removeAnnotation(menuState.value.currentId) // 调用核心方法
+      await removeAnnotation(menuState.value.currentId)
       menuState.value.visible = false
     }
   }
 
-  // 菜单触发写感悟
   const editNote = async () => {
     const id = menuState.value.currentId
     if (!id) return
@@ -90,7 +114,7 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
 
       const newComment = prompt('📝 请输入您的读书感悟:', targetNote.comment || '')
       if (newComment !== null) {
-        await updateAnnotation(id, { comment: newComment }) // 调用核心方法
+        await updateAnnotation(id, { comment: newComment })
         console.log('✅ 笔记内容已更新:', newComment)
       }
     } catch (e) {
@@ -166,7 +190,9 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
 
   const applyHighlight = async (color: string) => {
     const { range, text, paragraphId } = menuState.value
-    if (!range || !paragraphId || !bookId.value) return
+    // ✅ 提取本地 ID
+    const localId = bookId.value
+    if (!range || !paragraphId || !localId) return
 
     const startOffset = range.startOffset
     const endOffset = range.endOffset
@@ -174,7 +200,7 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
 
     const newNote = {
       id: generateUUID(),
-      bookId: bookId.value,
+      bookId: localId,
       cfi: fakeCfi,
       text: text,
       color: color,
@@ -193,6 +219,16 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
       mark.className = 'txt-highlight-mark'
       mark.dataset.id = newNote.id
       range.surroundContents(mark)
+
+      // ✅ 5. 新增云端笔记同步
+      if (userStore.token && cloudId.value) {
+        const noteCloudDB = {
+          ...newNote,
+          bookId: cloudId.value
+        }
+        saveAnnotationToCloud(noteCloudDB).catch(e => console.error('TXT云端保存失败', e))
+      }
+
     } catch (e) {
       console.warn('跨段落划线暂不支持或保存失败', e)
     }
@@ -202,16 +238,47 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
   }
 
   const restoreAnnotations = async () => {
-    if (!bookId.value) return
+    const localId = bookId.value
+    const cId = cloudId.value
+    if (!localId) return
+
     try {
-      const allNotes = await db.annotations.where('bookId').equals(bookId.value).toArray()
-      const txtNotes = allNotes.filter(n => n.cfi && n.cfi.startsWith('txt-loc:'))
+      // ✅ 6. 加载云端数据合并到本地
+      if (userStore.token && cId) {
+        try {
+          const res: any = await getAnnotationsFromCloud(Number(cId))
+          const cloudList = res.data || []
+
+          if (cloudList.length > 0) {
+            const mappedList = cloudList.map((item: any) => ({
+              ...item,
+              bookId: localId,
+              id: item.id || generateUUID()
+            }))
+
+            // 清理本地原有的TXT笔记，防止重复
+            const oldLocalNotes = await db.annotations.where('bookId').equals(localId).toArray()
+            const oldTxtNotes = oldLocalNotes.filter((n: any) => n.cfi && n.cfi.startsWith('txt-loc:'))
+            for(const old of oldTxtNotes) {
+                await db.annotations.delete(old.id)
+            }
+
+            await db.annotations.bulkAdd(mappedList)
+          }
+        } catch (e) {
+          console.warn('TXT云端标注同步失败', e)
+        }
+      }
+
+      // A. 加载本地数据进行渲染
+      const allNotes = await db.annotations.where('bookId').equals(localId).toArray()
+      const txtNotes = allNotes.filter((n: any) => n.cfi && n.cfi.startsWith('txt-loc:'))
       annotationsList.value = txtNotes
       
       if (txtNotes.length === 0) return
 
       const notesByParagraph: Record<string, any[]> = {}
-      txtNotes.forEach(note => {
+      txtNotes.forEach((note: any) => {
         const parts = note.cfi.split(':')
         if (parts.length === 4) {
           const paragraphId = parts[1]
@@ -273,29 +340,21 @@ export function useTxtAnnotations(bookId: Ref<number | undefined>, emit: any) {
     }
   }
 
-  // ✅ 已修复：将 action 和 text 打包发送给大管家，以支持 AI 解释
   const handleAiAction = (action: string) => {
     emit('ai-action', { action: action, text: menuState.value.text }) 
     menuState.value.visible = false
   }
 
-  // 🌟 将大一统的方法暴露出去了
   return {
-    annotationsList, // 数据列表
+    annotationsList, 
     menuState,
-    
-    // 交互事件
     handleSelection,
     handleMarkClick, 
-    
-    // 菜单功能
     applyHighlight,
     handleCopy,
     handleAiAction,
     deleteAnnotation, 
     editNote,          
-    
-    // 底层核心能力 (不仅用来初始化，还能给大管家远程调用)
     restoreAnnotations,
     removeAnnotation,
     updateAnnotation

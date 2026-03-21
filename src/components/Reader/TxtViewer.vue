@@ -18,6 +18,7 @@ const props = defineProps<{
   theme?: string
   viewMode?: string
   reader: ReturnType<typeof useReaderProgress> // 🌟 新增
+  cloudId?: string | number
 }>()
 
 const emit = defineEmits(['close', 'update-toc', 'ai-action', 'update-annotations'])
@@ -31,12 +32,13 @@ const wrapperRef = ref<HTMLElement | null>(null)
 
 // 2. 划线逻辑模块
 const bookIdRef = toRef(props, 'bookId')
+const cloudIdRef = toRef(props, 'cloudId') // ✅ 2. 新增：把 cloudId 变成响应式
 const { 
   annotationsList, 
   menuState, handleSelection, applyHighlight, handleCopy, handleAiAction,
   restoreAnnotations, handleMarkClick, deleteAnnotation, editNote,
   removeAnnotation, updateAnnotation 
-} = useTxtAnnotations(bookIdRef, emit)
+} = useTxtAnnotations(bookIdRef, cloudIdRef,emit)
 
 // 3. 事件派发
 watch(toc, (newToc) => { emit('update-toc', newToc) })

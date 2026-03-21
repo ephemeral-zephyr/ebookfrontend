@@ -26,6 +26,9 @@ const txtViewerRef = ref<any>(null)
 // 新增：存 TXT 专属的目录
 const txtToc = ref<any[]>([])
 
+// ✅ 1. 新增：专门存当前书的云端 ID
+const currentCloudId = ref<string | number | undefined>(undefined)
+
 // 1. 【新增】声明 PDF 目录的变量和引用
 const pdfViewerRef = ref<any>(null) // 获取 PDF 组件实例
 const pdfToc = ref<any[]>([])      // 存储 PDF 目录
@@ -262,6 +265,7 @@ const loadBookFromRoute = async () => {
       
       // 🌟 2. 严格控制赋值顺序
       currentBookTitle.value = book.title
+      currentCloudId.value = book.cloudId
       currentBookData.value = arrayBuffer
       
       // 最后再改变格式，触发组件挂载
@@ -521,7 +525,8 @@ onBeforeUnmount(() => {
         <TxtViewer 
           v-else-if="viewMode === 'reader' && currentBookFormat === 'txt'"
           ref="txtViewerRef"
-          :book-id="bookId"                   
+          :book-id="bookId"   
+          :cloud-id="currentCloudId"                
           :bookData="currentBookData"
           :title="currentBookTitle"
           :fontSize="reader.fontSize.value"
