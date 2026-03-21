@@ -74,10 +74,15 @@ export function useBookshelf() {
           })
 
           const newBooksToSave = []
-          const resolveUrl = (path: string) => {
+          // 👇 替换原有的 resolveUrl
+          const resolveUrl = (path: any) => {
              if (!path) return ''
-             if (path.startsWith('http') || path.startsWith('blob:')) return path
-             return path 
+             const strPath = String(path).trim()
+             // 🌟 核心：拦截后端传来的 "null" 字符串或拼接错误的 "/null"
+             if (strPath === 'null' || strPath === 'undefined' || strPath.endsWith('/null')) return ''
+             
+             if (strPath.startsWith('http') || strPath.startsWith('blob:')) return strPath
+             return strPath 
           }
 
           for (const cb of cloudBooks) {
@@ -97,13 +102,14 @@ export function useBookshelf() {
                     userId: uid, 
                     title: cb.title,
                     author: cb.author,
-                    cover: resolveUrl(cb.coverPath), 
+                    // 👇 修改：同时兼容下划线和驼峰命名
+                    cover: resolveUrl(cb.cover || cb.coverPath || cb.cover_path), 
                     filePath: resolveUrl(cb.filePath), 
                     addTime: Date.now(),
                     progress: 0,
                     cloudId: cb.id, 
-                    data: undefined, // 纯空壳
-                    format: cb.format || format // ✅ 【核心修复】：必须把 format 存入数据库！
+                    data: undefined, 
+                    format: cb.format || format 
                   })
                }
             }
@@ -138,6 +144,11 @@ export function useBookshelf() {
            coverUrl = URL.createObjectURL(lb.cover)
         } else if (typeof lb.cover === 'string') {
            coverUrl = lb.cover
+        }
+
+        // 👇 🌟 新增：清洗本地 IndexedDB 中以前遗留的 "/null" 脏数据
+        if (coverUrl === 'null' || coverUrl === 'undefined' || coverUrl.endsWith('/null')) {
+           coverUrl = ''
         }
 
         return {

@@ -10,6 +10,15 @@ const props = defineProps<{
   isDownloaded?: boolean // 🌟 新增：接收是否已下载的属性
 }>()
 
+// 🌟 处理封面加载失败，安全地替换为默认 SVG
+const handleImageError = (e: Event) => {
+  const target = e.target as HTMLImageElement | null
+  if (target) {
+    target.src = '/default-cover.svg'
+    target.classList.add('default-svg')
+  }
+}
+
 const router = useRouter()
 
 // 判断封面是图片还是颜色代码的逻辑
@@ -43,7 +52,7 @@ const handleClick = () => {
         :src="cover" 
         class="book-cover" 
         alt="cover" 
-      />
+        @error="handleImageError" />
       
       <img 
         v-else 

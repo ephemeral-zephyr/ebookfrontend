@@ -25,6 +25,15 @@ const emit = defineEmits<{
   (e: 'update-list'): void 
 }>()
 
+// 🌟 处理封面加载失败（强转为 HTMLImageElement 以消除 TS 报错）
+const handleImageError = (e: Event) => {
+  const target = e.target as HTMLImageElement | null
+  if (target) {
+    target.src = '/default-cover.svg'
+    target.classList.add('default-svg')
+  }
+}
+
 // --- 交互逻辑 ---
 const triggerUpload = () => fileInput.value?.click()
 
@@ -111,7 +120,7 @@ const openBook = (localId?: number) => {
               :src="book.coverSrc" 
               class="book-cover" 
               alt="封面" 
-            />
+              @error="handleImageError" />
             
             <img 
               v-else 
