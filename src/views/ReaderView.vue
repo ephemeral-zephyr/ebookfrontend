@@ -217,7 +217,8 @@ const loadBooksList = async () => {
         id: b.id!,
         title: b.title,
         author: b.author,
-        cover: coverUrl
+        cover: coverUrl,
+        isDownloaded: !!b.data
       }
     })
   } catch (e) {

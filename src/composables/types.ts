@@ -48,6 +48,7 @@ export interface SidebarBook {
   title: string
   author?: string
   cover?: string
+  isDownloaded?: boolean
 }
 
 // ✅ 1. 定义一个接口，确保 currentBook 里有我们需要这两个 ID

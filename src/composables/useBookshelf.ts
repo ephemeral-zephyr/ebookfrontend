@@ -89,8 +89,12 @@ export function useBookshelf() {
                   await db.books.update(existingUnlinked.id, { cloudId: cb.id })
                   unlinkedTitleMap.delete(normCloudTitle) 
                } else {
+                  // 🌟 新增：根据云端的文件路径后缀，推断它的真实格式
+                  const fileExt = cb.filePath ? cb.filePath.split('.').pop()?.toLowerCase() : 'epub';
+                  const format = ['epub', 'pdf', 'txt'].includes(fileExt) ? fileExt : 'epub';
+
                   newBooksToSave.push({
-                    userId: uid, // ✅ 存库时也必须使用快照 uid！
+                    userId: uid, 
                     title: cb.title,
                     author: cb.author,
                     cover: resolveUrl(cb.coverPath), 
@@ -98,7 +102,8 @@ export function useBookshelf() {
                     addTime: Date.now(),
                     progress: 0,
                     cloudId: cb.id, 
-                    data: undefined
+                    data: undefined, // 纯空壳
+                    format: cb.format || format // ✅ 【核心修复】：必须把 format 存入数据库！
                   })
                }
             }
@@ -336,23 +341,44 @@ const handleFileUpload = async (file: File) => {
     downloadingId.value = book.cloudId
     try {
       const fileRes = await fetch(book.filePath)
-      const fileBlob = await fileRes.blob()
+      // 🌟 修改点 1：不要直接用 .blob()，先拿二进制数据，这样我们可以自己精准指定类型
+      const buffer = await fileRes.arrayBuffer() 
+      
       const coverRes = await fetch(book.coverSrc)
       const coverBlob = await coverRes.blob()
 
-      // ✅【修改点 2】：下载时也记得存 cloudId
-      await db.books.update(book.localId,{
+      // 🌟 修改点 2：智能推断文件格式和对应的 MIME Type
+      // ================= 这里是替换的部分 =================
+      const ext = book.filePath.split('.').pop()?.toLowerCase() || ''; // 兜底为空字符串，防止 undefined
+      
+      // ✅ 强制声明类型 as 'epub' | 'pdf' | 'txt'，消除类型不匹配的报错
+      const format = (['epub', 'pdf', 'txt'].includes(ext) ? ext : 'epub') as 'epub' | 'pdf' | 'txt';
+      
+      // ✅ 给 map 也加上严格的键值类型限制
+      const mimeMap: Record<'epub' | 'pdf' | 'txt', string> = { 
+        epub: 'application/epub+zip', 
+        pdf: 'application/pdf', 
+        txt: 'text/plain' 
+      };
+      
+      // 用正确的 MIME 类型重新打包文件
+      const fileBlob = new Blob([buffer], { type: mimeMap[format] })
+
+      // ✅ 修改点 3：更新数据库时，必须把 format 存进去
+      await db.books.update(book.localId, {
         userId: userStore.userInfo?.id || 0,
         title: book.title,
         author: book.author,
         data: fileBlob,
         cover: coverBlob,
         addTime: Date.now(),
-        cloudId: book.cloudId, // 必须存！
-        progress: 0
+        cloudId: book.cloudId, 
+        progress: 0,
+        format: format // ✅ 【最核心的修复】：告诉底层阅读器这是什么格式！
       })
       await loadBooks()
     } catch (e) {
+      console.error(e)
       throw new Error('下载失败')
     } finally {
       downloadingId.value = null

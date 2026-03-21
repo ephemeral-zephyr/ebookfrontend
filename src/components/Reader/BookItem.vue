@@ -7,18 +7,22 @@ const props = defineProps<{
   author?: string 
   cover?: string   // 接收封面 URL 或 颜色代码
   isActive?: boolean
+  isDownloaded?: boolean // 🌟 新增：接收是否已下载的属性
 }>()
 
 const router = useRouter()
 
-// 🌟 新增：判断封面是图片还是颜色代码的逻辑
+// 判断封面是图片还是颜色代码的逻辑
 const isColorString = (src?: string) => {
-  if (!src) return true // 如果没有封面，默认当作颜色处理（显示占位）
+  if (!src) return true 
   return src.startsWith('#') || src.startsWith('rgb')
 }
 
 const handleClick = () => {
   if (props.isActive) return
+  // 🌟 核心拦截：如果明确标记为未下载（纯云端空壳），直接 return 拒绝跳转
+  if (props.isDownloaded === false) return 
+  
   router.push(`/reader/${props.id}`)
 }
 </script>
@@ -26,8 +30,12 @@ const handleClick = () => {
 <template>
   <div 
     class="book-item" 
-    :class="{ active: isActive }"
+    :class="{ 
+      active: isActive,
+      'is-cloud-only': isDownloaded === false // 🌟 新增：绑定未下载的变灰类名
+    }"
     @click="handleClick"
+    :title="isDownloaded === false ? '该书籍在云端，请先前往主页书架下载' : title"
   >
     <div class="cover-wrapper">
       <img 
@@ -47,34 +55,34 @@ const handleClick = () => {
 
     <div class="info">
       <span class="book-name" :title="title">{{ title }}</span>
-      <span v-if="author" class="book-author" :title="author">{{ author }}</span>
+      <div class="meta-row">
+        <span v-if="author" class="book-author" :title="author">{{ author }}</span>
+        <span v-if="isDownloaded === false" class="cloud-badge">云端</span>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* =========== 保持你原有的样式 =========== */
 .book-item {
   display: flex;
-  align-items: center; /* 垂直居中 */
+  align-items: center; 
   padding: 8px 12px;
   cursor: pointer;
   transition: all 0.2s;
-  /* border-bottom: 1px solid #f5f5f5; <-- 删除 */
-  border-bottom: 1px solid var(--border-color); /* ✅ 跟随主题边框 */
+  border-bottom: 1px solid var(--border-color); 
   gap: 12px;
   height: 60px;
 }
 
 .book-item:hover {
-  /* background: #fafafa; <-- 删除 */
-  background: var(--hover-bg); /* ✅ 跟随主题悬停色 */
+  background: var(--hover-bg); 
 }
 
 .book-item.active {
-  /* background: #e6f7ff; <-- 删除 */
-  background: var(--active-bg); /* ✅ 激活态背景 */
-  /* border-right: 3px solid #1677ff; <-- 删除 */
-  border-right: 3px solid var(--active-text); /* ✅ 激活态边框颜色 */
+  background: var(--active-bg); 
+  border-right: 3px solid var(--active-text); 
 }
 
 /* 封面容器 */
@@ -85,24 +93,24 @@ const handleClick = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* background: #f0f0f0; <-- 删除 */
-  background: var(--hover-bg); /* ✅ 占位图背景 */
-  border-radius: 2px;
+  background: var(--hover-bg); 
+  border-radius: 3px; 
   overflow: hidden;
+  border: 1px solid var(--border-color); 
 }
 
-/* 封面图片 */
 .book-cover {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: filter 0.3s;
 }
 
-/* 默认图标 */
-.icon {
-  font-size: 20px;
-  /* color: #999; <-- 删除 */
-  color: var(--text-secondary); /* ✅ */
+.default-svg {
+  object-fit: contain; 
+  padding: 8px; 
+  background: var(--hover-bg); 
+  opacity: 0.6; 
 }
 
 /* 文字信息区域 */
@@ -116,47 +124,27 @@ const handleClick = () => {
 
 .book-name {
   font-size: 14px;
-  /* color: #333; <-- 删除 */
-  color: var(--text-primary); /* ✅ 主文字色 */
+  color: var(--text-primary); 
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.4;
 }
 
-.book-author {
-  font-size: 12px;
-  /* color: #999; <-- 删除 */
-  color: var(--text-secondary); /* ✅ 次要文字色 */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 2px;
-}
-
-/* 选中状态 */
 .book-item.active .book-name {
-  /* color: #1677ff; <-- 删除 */
-  color: var(--active-text); /* ✅ 激活态高亮文字 */
+  color: var(--active-text); 
   font-weight: 600;
 }
+
+.icon {
+  font-size: 20px;
+  color: var(--text-secondary); 
+}
+
 .book-item.active .icon {
-  /* color: #1677ff; <-- 删除 */
-  color: var(--active-text); /* ✅ 激活态高亮图标 */
+  color: var(--active-text); 
 }
 
-/* ... 保留你之前的样式 ... */
-
-.cover-wrapper {
-  width: 36px;
-  height: 48px;
-  flex-shrink: 0;
-  border-radius: 3px; /* 稍微加一点圆角 */
-  overflow: hidden;
-  border: 1px solid var(--border-color); /* 增加一层微弱边框增加精致感 */
-}
-
-/* 🌟 新增：默认颜色封面的样式 */
 .color-cover {
   width: 100%;
   height: 100%;
@@ -166,40 +154,61 @@ const handleClick = () => {
   transition: all 0.3s;
 }
 
-/* 🌟 新增：首字母样式 */
 .cover-char {
-  font-size: 16px; /* 侧边栏较小，字号也相应调小 */
+  font-size: 16px; 
   font-weight: 800;
   color: var(--text-secondary);
   opacity: 0.7;
   user-select: none;
 }
 
-/* 选中状态下让字母也稍微亮一点 */
 .book-item.active .cover-char {
   color: var(--active-text);
   opacity: 1;
 }
 
-.book-cover {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+/* =========== 🌟 以下是新增的云端特殊样式 =========== */
+
+/* 将作者和角标横向排列 */
+.meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
 }
 
-/* ... 保留之前的样式 ... */
-
-.book-cover {
-  width: 100%;
-  height: 100%;
-  object-fit: cover; /* 真实封面充满容器 */
+.book-author {
+  font-size: 12px;
+  color: var(--text-secondary); 
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
 }
 
-/* 🌟 针对默认 SVG 的特殊样式：防止拉伸变形，居中显示 */
-.default-svg {
-  object-fit: contain; 
-  padding: 8px; /* 给 SVG 留一点边距，看起来更像占位图 */
-  background: var(--hover-bg); /* 给一个浅色底色 */
-  opacity: 0.6; /* 稍微透明一点，显得更轻量 */
+/* 云端标签 */
+.cloud-badge {
+  font-size: 10px;
+  color: var(--theme-primary, #3b82f6);
+  background: var(--hover-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+  line-height: 1.4;
+  flex-shrink: 0;
+  margin-left: 6px;
+}
+
+/* 云端未下载书籍变灰变淡并禁止点击 */
+.book-item.is-cloud-only {
+  opacity: 0.55; 
+  cursor: not-allowed; 
+}
+
+.book-item.is-cloud-only:hover {
+  background: transparent; 
+}
+
+.book-item.is-cloud-only .book-cover {
+  filter: grayscale(100%); 
 }
 </style>

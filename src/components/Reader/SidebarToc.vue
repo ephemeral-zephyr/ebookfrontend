@@ -89,6 +89,7 @@ const onUpdateFontFamily = (val: string) => {
             :author="book.author" 
             :cover="book.cover" 
             :isActive="currentBookId === book.id"
+            :isDownloaded="book.isDownloaded"
           />
           <div v-if="books.length === 0" class="empty-tip">暂无书籍</div>
         </div>
