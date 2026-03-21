@@ -456,6 +456,8 @@ onBeforeUnmount(() => {
       
       :books="booksList"
       :currentBookId="Number(route.params.id) || 0"
+
+      :images="reader.images.value"
       
       @update:theme="reader.theme.value = $event"
       @update:fontSize="reader.fontSize.value = $event"

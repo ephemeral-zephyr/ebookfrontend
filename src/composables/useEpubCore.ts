@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import ePub, { Book } from 'epubjs'
+import ePub, { Book, EpubCFI } from 'epubjs'
 import type { TocItem, EpubLocation } from './types'
 
 // 【修改点 1】移除 bookUrl 参数
@@ -11,6 +11,126 @@ export function useEpubCore() {
   const locationsReady = ref(false)
   // 【新增】存储书籍元数据（标题、作者等）
   const metadata = ref<any>(null)
+
+  // ✅ [新增] 存储图片的响应式数组
+  const images = ref<any[]>([])
+
+  // ✅ [新增] 提取图片的核心逻辑
+  // ✅ [新增] 递归查找章节标题的辅助函数
+  // ✅ 1. 替换原有的 getChapterTitle 函数，使用更宽松的路径后缀匹配
+  const getChapterTitle = (href: string, tocList: any[]): string => {
+    if (!href || !tocList) return ''
+    
+    // 清理路径：去掉锚点，统一转小写，去掉可能带有的首部斜杠
+    const cleanHref = href.split('#')[0].replace(/^\/+/, '').toLowerCase()
+
+    for (const item of tocList) {
+      if (!item.href) continue
+      const tocClean = item.href.split('#')[0].replace(/^\/+/, '').toLowerCase()
+
+      // 增强匹配逻辑：完全相等，或者路径末尾相互包含（解决 OEBPS/Text/xx 和 Text/xx 的匹配问题）
+      if (
+        tocClean === cleanHref || 
+        tocClean.endsWith('/' + cleanHref) || 
+        cleanHref.endsWith('/' + tocClean)
+      ) {
+        return item.label ? item.label.trim() : ''
+      }
+
+      // 递归子目录
+      if (item.subitems && item.subitems.length > 0) {
+        const sub = getChapterTitle(href, item.subitems)
+        if (sub) return sub
+      }
+    }
+    return ''
+  }
+
+  // ✅ [修改] 提取图片的核心逻辑 (按章节分组版)
+  const extractImages = async () => {
+    if (!book.value) return
+    const tempGroupedImages = [] // 用于存储分组后的数据
+    const spineItems = (book.value.spine as any).spineItems
+
+    if (!spineItems) return
+
+    let chapterIndex = 1;
+
+    for (const item of spineItems) {
+      try {
+        const doc = await item.load(book.value.load.bind(book.value))
+        if (!doc) continue
+
+        const imgs = doc.querySelectorAll('img, image')
+        if (imgs.length === 0) continue // 如果本章没有图片，直接跳过
+
+        const currentChapterImages = []
+
+        for (const img of imgs) {
+          const src = img.getAttribute('src') || img.getAttribute('href') || img.getAttribute('xlink:href')
+          if (!src) continue
+
+          let cfi = item.href 
+          try { cfi = new EpubCFI(img, item.cfiBase).toString() } catch (e) {}
+
+          if (src.startsWith('data:')) {
+            currentChapterImages.push({ url: src, cfi, alt: img.getAttribute('alt') || '插图' })
+            continue
+          }
+
+          const relativeToOpf = new URL(src, 'http://dummy.com/' + item.href).pathname.slice(1)
+          const decodedPath = decodeURIComponent(relativeToOpf)
+
+          let absolutePath = decodedPath
+          if (book.value.path && typeof book.value.path.resolve === 'function') {
+            absolutePath = book.value.path.resolve(decodedPath)
+          }
+
+          let url = src
+          try {
+            url = await book.value.archive.createUrl(absolutePath, { base64: false })
+          } catch (e) {
+            try { url = await book.value.archive.createUrl(decodedPath, { base64: false }) } catch (e2) {}
+          }
+
+          currentChapterImages.push({
+            url,
+            cfi,
+            alt: img.getAttribute('alt') || '插图'
+          })
+        }
+
+        // 如果本章提取到了图片，就把它打包成一个组
+        if (currentChapterImages.length > 0) {
+          let chapterTitle = getChapterTitle(item.href, toc.value)
+          
+          // 如果目录没匹配上，尝试抓取网页里的 <title> 标签兜底
+          if (!chapterTitle && doc && doc.title) {
+            chapterTitle = doc.title.trim()
+          }
+          // 最终兜底
+          if (!chapterTitle) {
+            chapterTitle = `第 ${chapterIndex} 章`
+          }
+
+          tempGroupedImages.push({
+            id: item.idref || item.href,
+            title: chapterTitle,
+            images: currentChapterImages,
+            isOpen: false // 默认折叠
+          })
+        }
+
+      } catch (e) {
+        console.warn(`提取 ${item.href} 图片失败`, e)
+      }
+      chapterIndex++;
+    }
+    
+    // 将分组后的数据赋值给响应式变量
+    images.value = tempGroupedImages
+  }
+  
 
   const resize = () => {
     // 【新增】安全判断：如果 rendition 还没初始化，或者已经被销毁，直接返回，不报错
@@ -92,6 +212,8 @@ export function useEpubCore() {
     }
   }
 
+
+  
   // --- 替换原有的 initBook 方法 ---
   const initBook = async (el: string, urlOrData: string | ArrayBuffer, initialCfi?: string) => {
     console.log(`[Step 1] initBook 开始调用, URL: ${typeof urlOrData}, 初始CFI: ${initialCfi}`)
@@ -114,6 +236,8 @@ export function useEpubCore() {
 
     metadata.value = (book.value as any).package.metadata
     toc.value = book.value.navigation.toc as TocItem[]
+
+    extractImages()
 
     console.log('[Step 5] 开始 renderTo')
     rendition.value = book.value.renderTo(el, {
@@ -262,6 +386,7 @@ export function useEpubCore() {
     activeHref,
     locationsReady,
     metadata, // 导出元数据
+    images,
     initBook,
     bindRelocated,
     syncCurrentHref,

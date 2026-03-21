@@ -180,6 +180,7 @@ export function useReader() {
     reset: core.resetState,
     startSpeaking, 
     stopSpeaking,
+    images: core.images,
     
   }
 }

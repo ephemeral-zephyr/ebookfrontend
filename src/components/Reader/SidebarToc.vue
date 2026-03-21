@@ -6,6 +6,7 @@ import BookItem from '@/components/Reader/BookItem.vue'
 import SidebarFont from '@/components/Reader/SidebarFont.vue'
 import SidebarNotes from '@/components/Reader/SidebarNotes.vue'
 import SidebarSearch from '@/components/Reader/SidebarSearch.vue'
+import SidebarImages from '@/components/Reader/SidebarImages.vue'
 import SidebarTTS from './SidebarTTS.vue'
 import type { TocItem as TocItemType, Annotation, FontFamilyVal,SidebarBook,Theme } from '@/composables/types'
 import type { SearchResult } from '@/composables/useReaderSearch'
@@ -30,6 +31,8 @@ const props = defineProps<{
   currentBookId: number
 
   tts: any
+
+  images: any[]
 }>()
 
 const emit = defineEmits<{
@@ -57,6 +60,7 @@ const panelTitle = computed(() => {
   if (props.currentTab === 'search') return '全文搜索'
   // ✅ 2. 新增标题
   if (props.currentTab === 'tts') return '听书模式'
+  if (props.currentTab === 'images') return '插图画廊'
   return '书架与目录' 
 })
 
@@ -150,6 +154,12 @@ const onUpdateFontFamily = (val: string) => {
       :results="searchResults"
       :isSearching="isSearching"
       @search="emit('search', $event)"
+      @select="emit('select', $event)"
+    />
+
+    <SidebarImages
+      v-else-if="currentTab === 'images'"
+      :images="images"
       @select="emit('select', $event)"
     />
 
