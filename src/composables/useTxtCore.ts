@@ -1,5 +1,5 @@
-import { ref } from 'vue'
-
+import { ref, shallowRef } from 'vue'
+import jschardet from 'jschardet'
 // ✅ 1. 扩展段落接口，增加 isVolume 字段，方便给“卷”加更夸张的样式
 export interface TxtParagraph {
   id: string
@@ -9,8 +9,8 @@ export interface TxtParagraph {
 }
 
 export function useTxtCore() {
-  const paragraphs = ref<TxtParagraph[]>([])
-  const toc = ref<any[]>([]) 
+  const paragraphs = shallowRef<TxtParagraph[]>([])
+  const toc = shallowRef<any[]>([])
   const isLoading = ref(true)
 
   const loadText = async (bookData: ArrayBuffer | null | undefined) => {
@@ -21,7 +21,33 @@ export function useTxtCore() {
     }
 
     try {
-      const decoder = new TextDecoder('utf-8')
+      // ✅ 1. 将 ArrayBuffer 转为 Uint8Array
+      const uint8Array = new Uint8Array(bookData)
+      
+      // ✅ 2. 截取前 1000 个字节用于检测
+      const detectSample = uint8Array.slice(0, 1000)
+      
+      // ✅ 3. 将 Uint8Array 转换为二进制字符串 (jschardet 需要的格式)
+      let binaryString = ''
+      for (let i = 0; i < detectSample.length; i++) {
+        binaryString += String.fromCharCode(detectSample[i])
+      }
+      
+      // ✅ 4. 传入字符串进行自动检测编码
+      const detectResult = jschardet.detect(binaryString)
+      
+      // ✅ 5. 确定最终使用的编码，如果没有检测出来，默认用 utf-8
+      let encoding = detectResult.encoding || 'utf-8'
+      
+      // 容错处理：有时候 GBK 会被错误识别为 windows-1252
+      if (encoding.toLowerCase() === 'windows-1252') {
+        encoding = 'gbk'
+      }
+      
+      console.log(`检测到文件编码: ${encoding}, 置信度: ${detectResult.confidence}`)
+
+      // ✅ 6. 使用检测到的编码进行动态解码
+      const decoder = new TextDecoder(encoding)
       const text = decoder.decode(bookData)
       
       // ✅ 2. 双重正则表达式
@@ -37,15 +63,23 @@ export function useTxtCore() {
       // ✅ 3. 定义一个指针，用来记住当前正在处理哪一卷
       let currentVolume: any = null
 
+      // ✅ 引入分块处理（时间切片）逻辑
+      const chunkSize = 10000 // 每处理 1 万行，歇一下
+      
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i].trim()
+        
+        // 核心：每到 10000 的整数倍，使用 Promise 暂停一下，让出主线程
+        if (i > 0 && i % chunkSize === 0) {
+          await new Promise(resolve => setTimeout(resolve, 0))
+        }
+
         if (!line) continue 
 
         const isVolume = volumeRegex.test(line)
         const isChapter = chapterRegex.test(line)
         const id = `txt-p-${i}` 
 
-        // 存入段落渲染数组
         pArray.push({ 
           id, 
           text: line, 

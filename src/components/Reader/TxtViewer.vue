@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, nextTick, computed, ref, toRef } from 'vue'
+import { ref, watch, nextTick, computed, toRef } from 'vue'
 import { debounce } from 'lodash-es' 
 import { db } from '@/db'             
 import { useTxtCore } from '@/composables/useTxtCore'
@@ -46,11 +46,18 @@ watch(annotationsList, (newList) => {
   emit('update-annotations', newList)
 }, { deep: true })
 
-// 4. 跳转逻辑
+// 新增获取 scroller 的 ref
+const scrollerRef = ref<any>(null)
+
+// 🌟 修改原本的 jumpTo 逻辑
 const jumpTo = (id: string) => {
-  const el = document.getElementById(id)
-  if (el && wrapperRef.value) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  if (!paragraphs.value) return
+  // 1. 找到该段落在数组中的索引
+  const index = paragraphs.value.findIndex(p => p.id === id)
+  
+  // 2. 使用虚拟列表的方法直接跳转到该索引
+  if (index !== -1 && scrollerRef.value) {
+    scrollerRef.value.scrollToItem(index)
   }
 }
 
@@ -61,12 +68,15 @@ const jumpToCfi = (cfi: string) => {
     const paragraphId = parts[1]
     jumpTo(paragraphId) 
     
-    const el = document.getElementById(paragraphId)
-    if (el) {
-      el.style.transition = 'background-color 0.5s'
-      el.style.backgroundColor = 'rgba(22, 119, 255, 0.15)' 
-      setTimeout(() => { el.style.backgroundColor = 'transparent' }, 2000)
-    }
+    // 延迟添加高亮，等待虚拟列表把 DOM 渲染出来
+    setTimeout(() => {
+      const el = document.getElementById(paragraphId)
+      if (el) {
+        el.style.transition = 'background-color 0.5s'
+        el.style.backgroundColor = 'rgba(22, 119, 255, 0.15)' 
+        setTimeout(() => { el.style.backgroundColor = 'transparent' }, 2000)
+      }
+    }, 100) // 给 100ms 缓冲渲染时间
   }
 }
 
@@ -89,16 +99,24 @@ const reportProgress = debounce((percentRaw: number, scrollTop: number) => {
 
 const handleScroll = (e: Event) => {
   const target = e.target as HTMLElement
+  if (!target) return
+  
   const scrollTop = target.scrollTop        
   const scrollHeight = target.scrollHeight  
   const clientHeight = target.clientHeight  
 
+  // 如果内容还没有撑满屏幕，进度直接算 0
   if (scrollHeight <= clientHeight) return
   
-  const percentRaw = scrollTop / (scrollHeight - clientHeight)
+  let percentRaw = scrollTop / (scrollHeight - clientHeight)
+  
+  // 🌟 核心修复：因为虚拟列表的 scrollHeight 是动态估算的
+  // 必须把百分比死死限制在 0 到 1 之间，防止出现 105% 这种异常值导致数据库报错
+  percentRaw = Math.min(Math.max(percentRaw, 0), 1)
+  
   progressPercent.value = (percentRaw * 100).toFixed(2) + '%'
 
-  reportProgress(percentRaw, scrollTop) // 🌟 替换这里
+  reportProgress(percentRaw, scrollTop) 
 }
 
 // 6. 🌟 核心修复：数据加载与状态恢复
@@ -113,14 +131,18 @@ watch(() => props.bookData, async (newVal) => {
 }, { immediate: true })
 
 const restoreReadingState = async () => {
-  if (!props.bookId || !wrapperRef.value) return
+  if (!props.bookId) return
 
   try {
     const cfi = await props.reader.loadProgress()
 
     if (cfi && cfi.startsWith('txt-scroll-')) {
       const scrollTop = Number(cfi.replace('txt-scroll-', ''))
-      wrapperRef.value.scrollTop = scrollTop
+      
+      // 🌟 核心修复：通过 .$el 获取虚拟列表真实的底层 DOM 元素，直接赋值滚动条高度
+      if (scrollerRef.value && scrollerRef.value.$el) {
+        scrollerRef.value.$el.scrollTop = scrollTop
+      }
     }
 
     // 恢复划线
@@ -135,7 +157,15 @@ const restoreReadingState = async () => {
 </script>
 
 <template>
-  <div class="main-content txt-viewer-root" :style="{ backgroundColor: contentStyle.backgroundColor }">
+  <div 
+    class="main-content txt-viewer-root" 
+    :style="{ 
+      backgroundColor: contentStyle.backgroundColor,
+      display: 'flex', 
+      flexDirection: 'column', 
+      height: '100%' 
+    }"
+  >
     
     <div class="main-header" :style="{ backgroundColor: contentStyle.backgroundColor, borderBottom: `1px solid var(--border-color)` }">
       <div class="book-tab">
@@ -149,11 +179,8 @@ const restoreReadingState = async () => {
 
     <div 
       class="reader-wrapper" 
-      ref="wrapperRef" 
-      @scroll="handleScroll"
-      @mouseup="handleSelection"
-      @touchend="handleSelection"
-      @click="handleMarkClick"     
+      ref="wrapperRef"
+      style="flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;"
     >
       <transition name="fade">
         <div v-if="isLoading" class="loading-status" :style="{ color: contentStyle.color }">
@@ -162,19 +189,49 @@ const restoreReadingState = async () => {
         </div>
       </transition>
       
-      <div v-if="!isLoading" class="txt-content" :style="contentStyle">
-        <p 
-          v-for="p in paragraphs" 
-          :key="p.id" 
-          :id="p.id" 
-          :class="{ 
-            'chapter-title': p.isChapter,
-            'volume-title': p.isVolume  
-          }"
-        >
-          {{ p.text }}
-        </p>
-      </div>
+      <DynamicScroller
+        v-if="!isLoading"
+        class="txt-content"
+        ref="scrollerRef"
+        :items="paragraphs"
+        :min-item-size="30"
+        key-field="id"
+        :style="{ 
+          height: '100%', 
+          overflowY: 'auto',
+          color: contentStyle.color,
+          fontFamily: contentStyle.fontFamily,
+          fontSize: contentStyle.fontSize,
+          lineHeight: contentStyle.lineHeight,
+          transition: 'all 0.3s ease'
+        }" 
+        @scroll="handleScroll"
+        @mouseup="handleSelection"
+        @touchend="handleSelection"
+        @click="handleMarkClick"
+      >
+        <template v-slot="{ item, index, active }">
+          <DynamicScrollerItem
+            :item="item"
+            :active="active"
+            :size-dependencies="[item.text]" 
+            :data-index="index"
+          >
+            <div :style="{ maxWidth: contentStyle.maxWidth, margin: '0 auto', padding: '0 40px' }">
+              <p 
+                :id="item.id" 
+                :class="{ 
+                  'chapter-title': item.isChapter,
+                  'volume-title': item.isVolume  
+                }"
+                style="margin: 0; padding: 10px 0; word-break: break-word;"
+              >
+                {{ item.text }}
+              </p>
+            </div>
+          </DynamicScrollerItem>
+        </template>
+      </DynamicScroller>
     </div>
 
     <div 
