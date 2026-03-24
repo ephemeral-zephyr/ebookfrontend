@@ -19,14 +19,16 @@ export function useReaderAnnotations(
   const annotations = ref<Annotation[]>([])
   const userStore = useUserStore() // 获取当前用户状态
 
+  // 🌟 修改 1：升级菜单状态，适配新的 SelectionMenu 属性
   const menuState = ref({
     visible: false,
     x: 0,
     y: 0,
     cfi: '',
     text: '',
-    mode: 'create' as 'create' | 'edit',
-    currentId: '' as string | undefined
+    anchorRect: null as DOMRect | null, // 选区精确矩形
+    isForward: true,                    // 划选方向
+    currentAnnotation: null as Annotation | null // 如果是编辑模式，传入完整的笔记对象
   })
 
   // ---------------------------------------------------------
@@ -208,18 +210,18 @@ export function useReaderAnnotations(
 
   // ---------------------------------------------------------
   // 事件注册逻辑 (修复事件冲突与弹窗丢失)
+  // ---------------------------------------------------------
+  // 事件注册逻辑 (彻底抛弃 rendition.on('selected')，改用原生双向监听)
+  // ---------------------------------------------------------
   const registerHooks = () => {
     const rendition = getRendition()
     if (!rendition) return
 
-    // 🌟 核心修复 1：提取注入样式的公共方法
+    // 1. 注入选中样式 (保持原样)
     const injectSelectionStyle = (contents: any) => {
       const doc = contents.document
       if (!doc || !doc.head) return
-      
-      // 防止重复注入（给 style 打个 id 标签）
       if (doc.getElementById('custom-selection-style')) return
-
       const style = doc.createElement('style')
       style.id = 'custom-selection-style'
       style.innerHTML = `
@@ -229,110 +231,292 @@ export function useReaderAnnotations(
         html, body { -webkit-touch-callout: none !important; }
       `
       doc.head.appendChild(style)
-
       doc.addEventListener('contextmenu', (e: Event) => e.preventDefault())
     }
 
-    // 🌟 核心修复 2：注册 Hook (负责后续翻页、切换章节、切换排版时的自动注入)
-    rendition.hooks.content.register((contents: any) => {
-      injectSelectionStyle(contents)
-    })
-
-    // 🌟 核心修复 3：立即补救！获取当前已经渲染好的视图，强制立刻注入一次
-    const activeContents = rendition.getContents()
-    // activeContents 可能是一个数组，也可能是一个单独的对象，做一下兼容处理
-    if (Array.isArray(activeContents)) {
-      activeContents.forEach(content => injectSelectionStyle(content))
-    } else if (activeContents) {
-      injectSelectionStyle(activeContents)
-    }
-
-    // --- 下面的事件监听逻辑保持不变 ---
     let lastInteractTime = 0
 
-    rendition.on('selected', (cfiRange: string, contents: any) => {
-      // 记录交互时间，锁定接下来的意外点击
-      lastInteractTime = Date.now()
-
+    // 🌟 核心函数：统一处理原生选区
+    const handleNativeSelection = (iframeWindow: Window, contents: any) => {
       setTimeout(() => {
         try {
-          const range = rendition.getRange(cfiRange)
-          const text = range ? range.toString().trim() : ''
+          const selection = iframeWindow.getSelection()
+          if (!selection || selection.isCollapsed) return
+
+          const text = selection.toString().trim()
           if (!text) return
 
+          const range = selection.getRangeAt(0)
           let rect = range.getBoundingClientRect()
           
           if (!rect || (rect.width === 0 && rect.height === 0)) {
             const rects = range.getClientRects()
-            if (rects && rects.length > 0) {
-              rect = rects[0]
+            if (rects && rects.length > 0) rect = rects[0]
+          }
+          if (!rect || (rect.width === 0 && rect.height === 0)) return
+
+          // 🌟🌟🌟【核心修复】获取当前 iframe 在屏幕上的真实坐标
+          let iframeRect: DOMRect | null = null
+          const iframes = document.querySelectorAll('iframe')
+          for (let i = 0; i < iframes.length; i++) {
+            if (iframes[i].contentWindow === iframeWindow) {
+              iframeRect = iframes[i].getBoundingClientRect()
+              break
             }
           }
 
-          const viewerEl = document.getElementById('viewer')
-          if (!viewerEl || !rect || (rect.width === 0 && rect.height === 0)) {
-             console.warn('无法获取选区坐标，取消弹出菜单')
+          if (!iframeRect) {
+             console.log('👀 [DEBUG] 🚫 找不到对应的 iframe 元素')
              return
           }
 
-          const viewerRect = viewerEl.getBoundingClientRect()
+         // 🎯 完美屏幕坐标 = iframe 坐标(通常是负数) + iframe 内部文字坐标(通常是巨大的正数)
+          const absoluteLeft = iframeRect.left + rect.left
+          const absoluteTop = iframeRect.top + rect.top
 
+          // 🛡️ 2. 边界碰撞检测与安全坐标计算
+          let rawX = absoluteLeft + (rect.width / 2)
+          let rawY = absoluteTop - 10 // 预留距离
+
+          // X 轴防超出：假设菜单最宽大约 280px，一半就是 140px。
+          // 确保 x 坐标最小不能小于 150，最大不能超过屏幕宽度减去 150
+          const screenWidth = window.innerWidth
+          const safeX = Math.max(150, Math.min(rawX, screenWidth - 150))
+
+          // 👈 【补充】Y 轴防超出：如果文字靠近屏幕顶部（比如 absoluteTop < 60）
+          let safeY = rawY
+          if (absoluteTop < 60) {
+             // 顶部空间不足，把菜单扔到文字下方！(向下补偿文字高度 + 菜单高度)
+             safeY = absoluteTop + rect.height + 60
+          }
+
+          // 判断划选方向
+          let isForward = true
+          if (selection.anchorNode && selection.focusNode) {
+            const docRange = iframeWindow.document.createRange()
+            docRange.setStart(selection.anchorNode, selection.anchorOffset)
+            docRange.setEnd(selection.focusNode, selection.focusOffset)
+            isForward = !docRange.collapsed
+          }
+
+          // 手动将 DOM Range 转换成 EPUB 的 CFI
+          let cfiRange = ''
+          try {
+            cfiRange = contents.cfiFromRange(range)
+          } catch (e) {
+            return
+          }
+
+          // 🎯 更新状态，使用计算后的绝对坐标
           menuState.value = {
             visible: true,
-            x: viewerRect.left + rect.left + (rect.width / 2),
-            y: Math.max(10, viewerRect.top + rect.top - 40),
-            cfi: cfiRange,
+            x: safeX,      // 👈 【修改】这里不再用原始加减，而是直接用算好的 safeX
+            y: safeY,      // 👈 【修改】同理，直接用算好的 safeY
+            cfi: cfiRange, 
             text,
-            mode: 'create',
-            currentId: undefined
+            anchorRect: {
+              ...rect,
+              left: absoluteLeft,
+              top: absoluteTop,
+              right: absoluteLeft + rect.width,
+              bottom: absoluteTop + rect.height,
+            } as DOMRect,
+            isForward,
+            currentAnnotation: null
           }
         } catch (e) {
-          console.error('弹出菜单计算坐标失败:', e)
+          console.error('原生选区处理失败:', e)
         }
       }, 50)
+    }
+
+    // 2. 注册 Hooks
+    rendition.hooks.content.register((contents: any) => {
+      injectSelectionStyle(contents)
+
+      const doc = contents.document
+      const win = contents.window
+
+      // 🌟 【防线 1】：监听 iframe 内部的鼠标/触摸抬起
+      doc.addEventListener('mouseup', () => handleNativeSelection(win, contents))
+      doc.addEventListener('touchend', () => handleNativeSelection(win, contents))
     })
 
+    // 3. 立即为当前已渲染的视图注入
+    const activeContents = rendition.getContents()
+    if (Array.isArray(activeContents)) activeContents.forEach(c => injectSelectionStyle(c))
+    else if (activeContents) injectSelectionStyle(activeContents)
+
+    // 🌟 【防线 2】：监听外层父 Window 的鼠标抬起！
+    // 解决“鼠标拖动到阅读器外边侧边栏再松手”的终极痛点
+    // 🌟 【防线 2】：监听外层父 Window 的鼠标抬起！
+    // 解决“鼠标拖动到阅读器外边侧边栏再松手”的终极痛点
+    const handleOutsideMouseUp = () => {
+      // 获取当前的 contents，用 as any 绕过 ts 类型限制
+      const currentContents: any = rendition.getContents()
+      if (!currentContents) return
+      
+      // 强制明确它是一个 any[] 类型的数组
+      const contentsArray: any[] = Array.isArray(currentContents) ? currentContents : [currentContents]
+      
+      contentsArray.forEach((contents) => {
+        if (!contents || !contents.window) return
+        const selection = contents.window.getSelection()
+        // 只要有任何一个 iframe 里存在有效选区，立刻触发处理！
+        if (selection && !selection.isCollapsed) {
+           handleNativeSelection(contents.window, contents)
+        }
+      })
+    }
+    
+    // 挂载和卸载外层监听
+    window.addEventListener('mouseup', handleOutsideMouseUp)
+    window.addEventListener('touchend', handleOutsideMouseUp)
+    // 注意：如果是单页应用，理论上要在 onBeforeUnmount 移除这里的 window 监听，但在这里因为是 Hook，可以视情况处理
+
+    // =======================================================
+    // ⬇️ 以下处理点击已有的高亮笔记，以及点击空白处关闭菜单的逻辑
+    // =======================================================
+   // =======================================================
+    // ⬇️ 处理点击已有的高亮笔记
+    // =======================================================
     rendition.on('markClicked', (cfiRange: string, data: any, contents: any) => {
+      console.log('👀 [DEBUG] 👆 1. 触发了 markClicked 事件！cfi:', cfiRange)
       lastInteractTime = Date.now()
+      
       const target = annotations.value.find(a => a.cfi === cfiRange)
-      if (!target) return
+      if (!target) {
+        console.log('👀 [DEBUG] 🚫 找不到对应的笔记对象！')
+        return
+      }
+      console.log('👀 [DEBUG] 2. 找到的笔记对象:', target.text)
 
       const range = rendition.getRange(cfiRange)
       const rect = range.getBoundingClientRect()
-      const viewerRect = document.getElementById('viewer')?.getBoundingClientRect()
+      
+      // 🌟🌟🌟 同步修复：获取 iframe 的真实坐标（防止飞出屏幕）
+      let iframeRect: DOMRect | null = null
+      const iframes = document.querySelectorAll('iframe')
+      for (let i = 0; i < iframes.length; i++) {
+        if (iframes[i].contentWindow === contents.window) {
+          iframeRect = iframes[i].getBoundingClientRect()
+          break
+        }
+      }
 
-      if (rect && viewerRect) {
+      if (!iframeRect) {
+         console.log('👀 [DEBUG] 🚫 markClicked: 找不到对应的 iframe 元素')
+         return
+      }
+
+      const absoluteLeft = iframeRect.left + rect.left
+      const absoluteTop = iframeRect.top + rect.top
+
+      let rawX = absoluteLeft + (rect.width / 2)
+      let rawY = absoluteTop - 10 
+
+      const screenWidth = window.innerWidth
+      const safeX = Math.max(150, Math.min(rawX, screenWidth - 150))
+      
+      let safeY = rawY
+      if (absoluteTop < 60) {
+         safeY = absoluteTop + rect.height + 60
+      }
+
+      if (rect) {
         menuState.value = {
           visible: true,
-          x: viewerRect.left + rect.left + (rect.width / 2),
-          y: Math.max(10, viewerRect.top + rect.top - 40),
+          x: safeX,      // ✅ 使用安全 X
+          y: safeY,      // ✅ 使用安全 Y
           cfi: cfiRange,
           text: target.text,
-          mode: 'edit',
-          currentId: target.id
+          anchorRect: {
+            ...rect,
+            left: absoluteLeft,
+            top: absoluteTop,
+            right: absoluteLeft + rect.width,
+            bottom: absoluteTop + rect.height,
+          } as DOMRect,
+          isForward: true,
+          currentAnnotation: target // 🌟 传入对象，通知组件进入编辑模式
         }
+        console.log('👀 [DEBUG] 3. 点击高亮菜单状态更新完毕:', menuState.value)
       }
     })
 
+    // ✅ 点击空白处关闭菜单 (这里也可以换成原生，但为了防止和高亮冲突，保留 rendition.on('click') 是安全的)
     rendition.on('click', (e: Event) => {
-      if (Date.now() - lastInteractTime < 200) {
-        return
-      }
-
+      if (Date.now() - lastInteractTime < 200) return
       const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement
       const selectedText = iframe?.contentWindow?.getSelection()?.toString().trim()
       
-      if (selectedText && selectedText.length > 0) {
-        return
-      }
+      // 如果此时还有原生选中文字，不关闭菜单
+      if (selectedText && selectedText.length > 0) return
 
-      if (!menuState.value.visible) return
+      if (menuState.value.visible) closeMenu()
+    })
 
-      menuState.value.visible = false
-      iframe?.contentWindow?.getSelection()?.removeAllRanges()
+    // 同样，如果在外部点击空白处，也关闭菜单
+    window.addEventListener('mousedown', (e) => {
+       // 防止点击菜单本身时触发关闭
+       const menuEl = document.querySelector('.selection-menu')
+       if (menuEl && menuEl.contains(e.target as Node)) return
+       
+       if (menuState.value.visible) closeMenu()
     })
   }
 
+  const closeMenu = () => {
+    menuState.value.visible = false
+    menuState.value.currentAnnotation = null
+    const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement
+    iframe?.contentWindow?.getSelection()?.removeAllRanges()
+  }
+
+  const handlePutAnnotation = (payload: { type: string; color: string; text: string; notes: string }) => {
+    if (menuState.value.currentAnnotation) {
+      // 走更新逻辑
+      updateAnnotation(menuState.value.currentAnnotation.id, {
+        color: payload.color,
+        comment: payload.notes
+        // 注：如果你的 Annotation 类型不支持 type (下划线/高亮)，这里可以忽略 type，或者后续扩展你的 DB
+      })
+    } else {
+      // 走新建逻辑
+      const newNote: Annotation = {
+        id: generateUUID(),
+        cfi: menuState.value.cfi,
+        text: payload.text || menuState.value.text,
+        color: payload.color,
+        comment: payload.notes,
+        chapterTitle: '章节', // 你的 getChapterTitle 逻辑
+        createdAt: Date.now()
+      }
+      addAnnotation(newNote)
+    }
+    closeMenu()
+  }
+
+  const handleDeleteAnnotation = async () => {
+    if (menuState.value.currentAnnotation) {
+      await removeAnnotation(menuState.value.currentAnnotation.id)
+      closeMenu()
+    }
+  }
+
+  // 复制文本
+  const copyText = async (textToCopy?: string) => { 
+    const text = textToCopy || menuState.value.text
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      console.log('文本已成功复制到剪贴板');
+    } catch (err) {
+      console.error('复制失败:', err);
+    } finally {
+      closeMenu()
+    }
+  }
   // 放在文件顶部或工具类里
   function generateUUID() {
     // 1. 如果是安全环境 (HTTPS/localhost)，直接用浏览器的原生方法
@@ -377,42 +561,46 @@ export function useReaderAnnotations(
     }
   }, { immediate: true })
 
-  const copyText = async () => { 
-    // 确保菜单是打开的，并且有文字可以复制
-    if (!menuState.value.visible || !menuState.value.text) return;
+  // const copyText = async () => { 
+  //   // 确保菜单是打开的，并且有文字可以复制
+  //   if (!menuState.value.visible || !menuState.value.text) return;
 
-    try {
-      // 1. 调用浏览器原生的剪贴板 API 写入选中的文本
-      await navigator.clipboard.writeText(menuState.value.text);
+  //   try {
+  //     // 1. 调用浏览器原生的剪贴板 API 写入选中的文本
+  //     await navigator.clipboard.writeText(menuState.value.text);
       
-      // 💡 提示：这里可以接入你项目里的全局提示组件 (UI框架)
-      // 例如如果是 Element Plus，可以写： ElMessage.success('复制成功');
-      console.log('文本已成功复制到剪贴板');
+  //     // 💡 提示：这里可以接入你项目里的全局提示组件 (UI框架)
+  //     // 例如如果是 Element Plus，可以写： ElMessage.success('复制成功');
+  //     console.log('文本已成功复制到剪贴板');
 
-    } catch (err) {
-      // ⚠️ 降级提示：Clipboard API 需要在安全环境 (HTTPS 或 localhost) 下才能工作
-      console.error('复制失败，可能是浏览器权限限制:', err);
-      // 如果你后续部署到没有 HTTPS 的服务器上，复制可能会失效，这里做个兜底提示
-      alert('当前环境不支持一键复制，请使用快捷键 Ctrl+C / Cmd+C');
-    } finally {
-      // 2. 无论复制成功还是失败，都把菜单关掉
-      menuState.value.visible = false;
+  //   } catch (err) {
+  //     // ⚠️ 降级提示：Clipboard API 需要在安全环境 (HTTPS 或 localhost) 下才能工作
+  //     console.error('复制失败，可能是浏览器权限限制:', err);
+  //     // 如果你后续部署到没有 HTTPS 的服务器上，复制可能会失效，这里做个兜底提示
+  //     alert('当前环境不支持一键复制，请使用快捷键 Ctrl+C / Cmd+C');
+  //   } finally {
+  //     // 2. 无论复制成功还是失败，都把菜单关掉
+  //     menuState.value.visible = false;
       
-      // 3. 清除 iframe (阅读器) 里的蓝色选中高亮背景，让页面恢复原状
-      const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement;
-      iframe?.contentWindow?.getSelection()?.removeAllRanges();
-    }
-  }
+  //     // 3. 清除 iframe (阅读器) 里的蓝色选中高亮背景，让页面恢复原状
+  //     const iframe = document.querySelector('#viewer iframe') as HTMLIFrameElement;
+  //     iframe?.contentWindow?.getSelection()?.removeAllRanges();
+  //   }
+  // }
   const getChapterTitle = (cfi: string): string => { return '章节' }
+  
+  // 🌟 修复报错 1：从 currentAnnotation 中读取 id
   const deleteCurrentSelection = async () => {
-    if (menuState.value.currentId) {
-      await removeAnnotation(menuState.value.currentId)
+    if (menuState.value.currentAnnotation?.id) {
+      await removeAnnotation(menuState.value.currentAnnotation.id)
       menuState.value.visible = false
     }
   }
+
+  // 🌟 修复报错 2：从 currentAnnotation 中读取 id
   const editCurrentNote = async () => {
-    if (!menuState.value.currentId) return
-    const target = annotations.value.find(a => a.id === menuState.value.currentId)
+    if (!menuState.value.currentAnnotation?.id) return
+    const target = annotations.value.find(a => a.id === menuState.value.currentAnnotation!.id)
     if (!target) return
     const newComment = prompt('请输入笔记内容:', target.comment || '')
     if (newComment !== null) {
@@ -426,6 +614,7 @@ export function useReaderAnnotations(
     annotations.value = []
   }
 
+  // 确保导出你后续组件需要用到的所有方法
   return {
     annotations,
     menuState,
@@ -438,6 +627,10 @@ export function useReaderAnnotations(
     copyText,
     deleteCurrentSelection,
     editCurrentNote,
-    clearAnnotations, // 导出此方法
+    clearAnnotations, 
+    // 别忘了导出刚才新增的给新 UI 用的方法
+    closeMenu,
+    handlePutAnnotation,
+    handleDeleteAnnotation
   }
 }

@@ -509,17 +509,18 @@ onBeforeUnmount(() => {
           :menuVisible="reader.menuState.value.visible"
           :menuX="reader.menuState.value.x"
           :menuY="reader.menuState.value.y"
-          :menuMode="reader.menuState.value.mode"
+          :menuMode="reader.menuState.value.currentAnnotation ? 'edit' : 'create'"
           
           @prev="reader.prev"
           @next="reader.next"
           @resize="reader.resize"
           @close="handleCloseBook" 
           @select-color="reader.confirmSelection"
+          
           @copy="reader.copySelection"  
-          @menu-close="reader.menuState.value.visible = false"
           @delete="reader.deleteSelection"
           @edit-note="reader.editNote"
+          @menu-close="reader.menuState.value.visible = false"
           @ai-action="handleAiAction" 
         />
 
