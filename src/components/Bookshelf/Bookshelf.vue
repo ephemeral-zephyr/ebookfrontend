@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 import { useBookshelf, type DisplayBook } from '@/composables/useBookshelf'
 
 const router = useRouter()
-// 引入逻辑 Hook
 const { 
   books, 
   uploading, 
@@ -25,7 +24,6 @@ const emit = defineEmits<{
   (e: 'update-list'): void 
 }>()
 
-// 🌟 处理封面加载失败（强转为 HTMLImageElement 以消除 TS 报错）
 const handleImageError = (e: Event) => {
   const target = e.target as HTMLImageElement | null
   if (target) {
@@ -34,7 +32,6 @@ const handleImageError = (e: Event) => {
   }
 }
 
-// --- 交互逻辑 ---
 const triggerUpload = () => fileInput.value?.click()
 
 const onFileSelected = async (event: Event) => {
@@ -43,7 +40,6 @@ const onFileSelected = async (event: Event) => {
   try {
     await handleFileUpload(file)
     emit('update-list')
-    // 建议使用 Toast 组件替代 alert，这里暂时保持 alert
     alert('导入成功！')
   } catch (e: any) {
     alert(e.message)
@@ -111,62 +107,64 @@ const openBook = (localId?: number) => {
       </div>
     </div>
 
-    <div class="book-grid">
-      <div v-for="(book, index) in books" :key="index" class="book-card">
-        <div class="card-inner">
-          <div class="cover-area">
-            <img 
-              v-if="!isColorString(book.coverSrc)" 
-              :src="book.coverSrc" 
-              class="book-cover" 
-              alt="封面" 
-              @error="handleImageError" />
-            
-            <img 
-              v-else 
-              src="/default-cover.svg" 
-              class="book-cover default-svg" 
-              alt="默认封面" 
-            />
-            
-            <div class="hover-actions">
-              <button v-if="book.isDownloaded" class="btn-main read" @click="openBook(book.localId)">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
-                开始阅读
-              </button>
+    <div class="content-layout">
+      <div v-if="books.length > 0" class="book-grid">
+        <div v-for="(book, index) in books" :key="index" class="book-card">
+          <div class="card-inner">
+            <div class="cover-area">
+              <img 
+                v-if="!isColorString(book.coverSrc)" 
+                :src="book.coverSrc" 
+                class="book-cover" 
+                alt="封面" 
+                @error="handleImageError" />
               
-              <button v-else class="btn-main download" @click="onDownloadClick(book)" :disabled="downloadingId === book.cloudId">
-                <span v-if="downloadingId === book.cloudId" class="spinner"></span>
-                <svg v-else xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                {{ downloadingId === book.cloudId ? '下载中...' : '下载到本地' }}
+              <img 
+                v-else 
+                src="/default-cover.svg" 
+                class="book-cover default-svg" 
+                alt="默认封面" 
+              />
+              
+              <div class="hover-actions">
+                <button v-if="book.isDownloaded" class="btn-main read" @click="openBook(book.localId)">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+                  开始阅读
+                </button>
+                
+                <button v-else class="btn-main download" @click="onDownloadClick(book)" :disabled="downloadingId === book.cloudId">
+                  <span v-if="downloadingId === book.cloudId" class="spinner"></span>
+                  <svg v-else xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  {{ downloadingId === book.cloudId ? '下载中...' : '下载到本地' }}
+                </button>
+              </div>
+
+              <button class="btn-icon-delete" title="删除书籍" @click="(e) => onDeleteClick(book, e)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
               </button>
             </div>
-
-            <button class="btn-icon-delete" title="删除书籍" @click="(e) => onDeleteClick(book, e)">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-            </button>
-          </div>
-          
-          <div class="info-area">
-            <div class="book-title" :title="book.title">{{ book.title }}</div>
-            <div class="book-meta">
-              <span class="author">{{ book.author }}</span>
-              <span v-if="!book.isDownloaded" class="badge-cloud">云端</span>
-            </div>
             
-            <div class="progress-track">
-                <div class="progress-fill" v-if="book.progress > 0" :style="{ width: (book.progress * 100) + '%' }"></div>
+            <div class="info-area">
+              <div class="book-title" :title="book.title">{{ book.title }}</div>
+              <div class="book-meta">
+                <span class="author">{{ book.author }}</span>
+                <span v-if="!book.isDownloaded" class="badge-cloud">云端</span>
+              </div>
+              
+              <div class="progress-track">
+                  <div class="progress-fill" v-if="book.progress > 0" :style="{ width: (book.progress * 100) + '%' }"></div>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <div v-if="books.length === 0" class="empty-state">
-      <div class="empty-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#e1e4e8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+      <div v-else class="empty-state">
+        <div class="empty-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#e1e4e8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+        </div>
+        <p>暂无书籍，点击右上角导入</p>
       </div>
-      <p>暂无书籍，点击右上角导入</p>
     </div>
 
     <div v-if="showUrlModal" class="modal-overlay" @click.self="showUrlModal = false">
@@ -175,19 +173,11 @@ const openBook = (localId?: number) => {
         <p class="modal-desc">输入 EPUB 文件的在线地址，系统将自动下载并解析。</p>
         <div class="input-wrapper">
            <svg class="input-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-           <input 
-            v-model="inputUrl" 
-            class="flat-input" 
-            placeholder="https://example.com/book.epub" 
-            @keyup.enter="onUrlImport"
-          />
+           <input v-model="inputUrl" class="flat-input" placeholder="https://example.com/book.epub" @keyup.enter="onUrlImport" />
         </div>
-       
         <div class="modal-footer">
           <button class="btn-text" @click="showUrlModal = false">取消</button>
-          <button class="btn-modern primary" @click="onUrlImport" :disabled="!inputUrl">
-            确认导入
-          </button>
+          <button class="btn-modern primary" @click="onUrlImport" :disabled="!inputUrl">确认导入</button>
         </div>
       </div>
     </div>
@@ -195,29 +185,48 @@ const openBook = (localId?: number) => {
 </template>
 
 <style scoped>
+/* --- 布局核心修改 --- */
 .bookshelf-container {
-  padding: 40px;
   max-width: 1280px;
   margin: 0 auto;
+  padding: 0 40px;
+  height: 100vh;           /* 满屏高度 */
+  display: flex;           /* Flex 布局 */
+  flex-direction: column;  /* 纵向 */
+  overflow: hidden;        /* 禁止容器自身滚动 */
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  min-height: 100vh;
   color: var(--text-primary);
 }
 
-/* --- 头部 --- */
 .header-section {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 32px;
-  padding-bottom: 20px;
+  padding: 32px 0 20px 0;
   border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;          /* 防止头部被压缩 */
 }
 
+.content-layout {
+  flex: 1;                 /* 填充剩余空间 */
+  overflow-y: auto;        /* 启用纵向滚动 */
+  padding: 32px 0;         /* 滚动内容内边距 */
+  scrollbar-gutter: stable;/* 避免滚动条出现时抖动 */
+}
+
+/* 自定义滚动条美化 */
+.content-layout::-webkit-scrollbar {
+  width: 6px;
+}
+.content-layout::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 10px;
+}
+
+/* --- 原有样式保持/微调 --- */
 .title-group h1 {
   font-size: 28px;
   font-weight: 700;
-  color: var(--text-primary);
   margin: 0;
 }
 
@@ -235,7 +244,6 @@ const openBook = (localId?: number) => {
   gap: 12px;
 }
 
-/* --- 顶部操作按钮 --- */
 .btn-modern {
   display: inline-flex;
   align-items: center;
@@ -265,7 +273,6 @@ const openBook = (localId?: number) => {
   background-color: var(--hover-bg);
 }
 
-/* --- 书籍网格 --- */
 .book-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
@@ -300,25 +307,13 @@ const openBook = (localId?: number) => {
   object-fit: cover;
 }
 
-.color-cover {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 48px;
-  color: var(--text-secondary);
-  font-weight: 800;
-}
-
-/* --- 封面悬浮动作 --- */
 .hover-actions {
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
   opacity: 0;
   display: flex;
-  flex-direction: column; /* 纵向排列按钮 */
+  flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 12px;
@@ -341,74 +336,71 @@ const openBook = (localId?: number) => {
   font-weight: 500;
   border: none;
   cursor: pointer;
-  transition: background-color 0.15s;
 }
 
-.btn-main.read {
-  background-color: #2563eb;
-  color: #fff;
-}
-
-.btn-main.read:hover {
-  background-color: #1e40af;
-}
-
+.btn-main.read { background-color: #2563eb; color: #fff; }
+.btn-main.read:hover { background-color: #1e40af; }
 .btn-main.download {
   background-color: rgba(255, 255, 255, 0.15);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
-.btn-main.download:hover:not(:disabled) {
-  background-color: rgba(255, 255, 255, 0.25);
-}
-
+/* --- 极简透明版：右上角删除按钮 --- */
 .btn-icon-delete {
   position: absolute;
   top: 8px;
   right: 8px;
+  z-index: 30;
 
   width: 28px;
   height: 28px;
   padding: 0;
-
   border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.65);
-
+  
+  /* 完全透明背景 */
+  background: transparent; 
+  /* 如果担心在浅色封面上看不见，可以给图标加个微弱的投影 */
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3));
+  
+  /* 图标颜色：稍微带点透明度，不那么扎眼 */
+  color: rgba(255, 255, 255, 0.7);
+  
   display: flex;
   align-items: center;
   justify-content: center;
-
+  
   cursor: pointer;
-  opacity: 0;
-  transition: 
-    color 0.15s ease,
-    background-color 0.15s ease,
-    opacity 0.15s ease;
+  opacity: 0; 
+  transform: scale(0.8);
+  transition: all 0.2s ease;
 }
 
-/* 卡片 hover 时显示按钮 */
+/* 卡片悬浮时显现图标 */
 .book-card:hover .btn-icon-delete {
   opacity: 1;
+  transform: scale(1);
 }
 
-/* hover：只是高亮，不变红 */
-/* 关键点：hover 即变红 */
+/* 鼠标直接悬浮在按钮上：此时再显露颜色反馈 */
 .btn-icon-delete:hover {
-  color: #ef4444;
-  background-color: rgba(239, 68, 68, 0.15);
+  background-color: #ef4444; /* 悬浮时变红，明确告知危险操作 */
+  color: white;
   border-radius: 50%;
+  transform: scale(1.1);
+  filter: none; /* 变红后就不需要投影了 */
 }
 
-/* 点击时更深一点 */
 .btn-icon-delete:active {
-  color: #dc2626;
-  background-color: rgba(220, 38, 38, 0.25);
+  transform: scale(0.9);
 }
 
+.btn-icon-delete svg {
+  width: 16px; /* 稍微调大一点点，因为没有背景衬托了 */
+  height: 16px;
+  stroke-width: 2px;
+}
 
-/* --- 信息区域 --- */
 .info-area {
   padding: 12px;
   border-top: 1px solid var(--border-color);
@@ -447,7 +439,6 @@ const openBook = (localId?: number) => {
   border-radius: 4px;
 }
 
-/* --- 进度条 --- */
 .progress-track {
   height: 4px;
   background-color: var(--border-color);
@@ -462,7 +453,6 @@ const openBook = (localId?: number) => {
   transition: width 0.3s ease-out;
 }
 
-/* --- 弹窗 --- */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -479,69 +469,15 @@ const openBook = (localId?: number) => {
   padding: 24px;
   border-radius: 12px;
   border: 1px solid var(--border-color);
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
 }
 
-.flat-modal h3 {
-  margin: 0 0 12px 0;
-}
-
-.modal-desc {
-  font-size: 14px;
-  color: var(--text-secondary);
-  margin-bottom: 20px;
-}
-
-.input-wrapper {
-  position: relative;
-  margin-bottom: 20px;
-}
-
-.input-icon {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-secondary);
-}
-
-.flat-input {
-  width: 100%;
-  padding: 10px 10px 10px 36px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-primary);
-}
-
-.flat-input:focus {
-  outline: none;
-  border-color: #2563eb;
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-.btn-text {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 8px 16px;
-}
-
-/* --- 空状态 --- */
 .empty-state {
-  text-align: center;
-  padding: 80px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 60%; /* 在滚动区域内居中 */
   color: var(--text-secondary);
-}
-
-.empty-icon svg {
-  stroke: var(--border-color);
 }
 
 .spinner {
@@ -553,7 +489,5 @@ const openBook = (localId?: number) => {
   animation: spin 0.8s linear infinite;
 }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
+@keyframes spin { to { transform: rotate(360deg); } }
 </style>
